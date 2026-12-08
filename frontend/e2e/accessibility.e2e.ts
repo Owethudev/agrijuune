@@ -118,3 +118,31 @@ test('reduced-motion preference preserves keyboard-operated controls', async ({
   await page.keyboard.press('Enter');
   await expect(page.getByText('Step 1 of 6')).toBeVisible();
 });
+
+test('dashboard preview wraps keyboard focus and restores it on close', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Start demo' }).focus();
+  await page.keyboard.press('Enter');
+
+  const dialog = page.getByRole('dialog', {
+    name: 'Your Farm Operations Dashboard',
+  });
+  const closeButtons = dialog.getByRole('button', {
+    name: 'Close dashboard preview',
+  });
+  await expect(closeButtons.first()).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(closeButtons.last()).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(closeButtons.first()).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('tab', { name: 'Overview' })).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole('button', { name: 'Customer dashboard preview' }),
+  ).toBeFocused();
+});

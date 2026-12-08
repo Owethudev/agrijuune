@@ -19,6 +19,7 @@ export function DashboardPreview({
 }: DashboardPreviewProps) {
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     closeButtonRef.current?.focus();
@@ -26,6 +27,29 @@ export function DashboardPreview({
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         onClose();
+        return;
+      }
+
+      const dialog = dialogRef.current;
+      if (event.key !== 'Tab' || !dialog) return;
+
+      const controls = Array.from(
+        dialog.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]'),
+      ).filter(
+        (control) =>
+          control.tabIndex >= 0 && control.getClientRects().length > 0,
+      );
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (!first || !last) return;
+
+      const active = document.activeElement;
+      if (
+        !dialog.contains(active) ||
+        active === (event.shiftKey ? first : last)
+      ) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
       }
     }
 
@@ -75,6 +99,7 @@ export function DashboardPreview({
       }}
     >
       <div
+        ref={dialogRef}
         className="dashboard-preview__dialog"
         role="dialog"
         aria-modal="true"
