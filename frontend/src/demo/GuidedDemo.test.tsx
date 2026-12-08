@@ -84,6 +84,26 @@ describe('GuidedDemo', () => {
     );
   });
 
+  it('returns keyboard focus to the dashboard preview control when the dialog closes', () => {
+    render(<GuidedDemo copy={translations.en.home.demo} language="en" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start demo' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    const preview = screen.getByRole('button', {
+      name: translations.en.home.demo.dashboard.eyebrow,
+    });
+    expect(preview).toHaveFocus();
+
+    fireEvent.click(preview);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Close dashboard preview' })[0]!,
+    );
+    expect(preview).toHaveFocus();
+  });
+
   it('pops up the mini dashboard preview, switches tabs, and closes on Escape', () => {
     render(<GuidedDemo copy={translations.en.home.demo} language="en" />);
 

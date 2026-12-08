@@ -60,6 +60,9 @@ test('completes the Home, Services, demo and enquiry journey without a login', a
     .first()
     .click();
   await expect(page.getByText('Step 1 of 6')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Customer dashboard preview' }),
+  ).toBeFocused();
 
   await page
     .getByRole('heading', { name: 'Demo and data limits' })
