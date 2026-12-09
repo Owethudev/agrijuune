@@ -4,6 +4,7 @@ import { GuidedDemo } from '../demo/GuidedDemo';
 import { EnquiryForm } from '../enquiry/EnquiryForm';
 import { enquiryCollectionEnabled } from '../enquiry/config';
 import { DivisionCard } from './DivisionCard';
+import { platformDemoId } from '../routing/routes';
 import './HomePage.css';
 
 type HomePageProps = {
@@ -105,7 +106,7 @@ export function HomePage({ copy, headingRef, language }: HomePageProps) {
             <a className="button button--primary" href="#divisions">
               {copy.hero.servicesCta}
             </a>
-            <a className="button button--secondary" href="#platform-demo">
+            <a className="button button--secondary" href={`#${platformDemoId}`}>
               {copy.hero.demoCta}
             </a>
             <a className="button button--accent" href="#interest">
@@ -179,7 +180,7 @@ export function HomePage({ copy, headingRef, language }: HomePageProps) {
 
       <section
         className="home-demo home-section"
-        id="platform-demo"
+        id={platformDemoId}
         aria-labelledby="home-demo-title"
         tabIndex={-1}
       >

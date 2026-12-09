@@ -168,3 +168,40 @@ test('mobile navigation and the language switch remain usable', async ({
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
+
+test('the FAQ opens the guided demo in the visitor’s chosen language', async ({
+  page,
+}) => {
+  await page.goto('/faq');
+  await page.getByText('Can I view a demonstration?', { exact: true }).click();
+  const question = page.locator('details[open]');
+  await expect(
+    question.getByText(/fictional farm and machinery examples/),
+  ).toBeVisible();
+  await expect(
+    question.getByRole('link', { name: 'Explore the guided demo' }),
+  ).toHaveAttribute('href', '/#platform-demo');
+
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('af');
+  await expect(
+    question.getByText('Kan ek ’n demonstrasie sien?', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    question.getByText(/Geen registrasie of plaasbesonderhede/),
+  ).toBeVisible();
+  await question
+    .getByRole('link', { name: 'Verken die begeleide demonstrasie' })
+    .click();
+  await expect(page).toHaveURL(/\/#platform-demo$/);
+  await expect(page.locator('#platform-demo')).toBeFocused();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'af-ZA');
+  await page.getByRole('button', { name: 'Begin demonstrasie' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/faq$/);
+  await expect(
+    page.getByRole('heading', { name: 'Gereelde vrae', level: 1 }),
+  ).toBeFocused();
+});

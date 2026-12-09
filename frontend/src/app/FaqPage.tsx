@@ -1,14 +1,21 @@
-import type { Ref } from 'react';
+import type { MouseEvent, Ref } from 'react';
 import type { FaqPageCopy } from '../content/translations';
+import { platformDemoId } from '../routing/routes';
 import './InfoPages.css';
 
 type FaqPageProps = {
   copy: FaqPageCopy;
   title: string;
   headingRef: Ref<HTMLHeadingElement>;
+  onExploreDemo: (event: MouseEvent<HTMLAnchorElement>) => void;
 };
 
-export function FaqPage({ copy, title, headingRef }: FaqPageProps) {
+export function FaqPage({
+  copy,
+  title,
+  headingRef,
+  onExploreDemo,
+}: FaqPageProps) {
   return (
     <section
       className="page-content card info-page faq-page"
@@ -25,7 +32,17 @@ export function FaqPage({ copy, title, headingRef }: FaqPageProps) {
           <details className="faq-item" key={id}>
             <summary>{question}</summary>
             <div className="faq-item__answer">
-              <p>{answer}</p>
+              <p>
+                {answer}
+                {id === 'demo' && (
+                  <>
+                    {' '}
+                    <a href={`/#${platformDemoId}`} onClick={onExploreDemo}>
+                      {copy.demoLinkLabel}
+                    </a>
+                  </>
+                )}
+              </p>
             </div>
           </details>
         ))}
