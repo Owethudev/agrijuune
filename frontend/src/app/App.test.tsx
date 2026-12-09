@@ -348,6 +348,32 @@ describe('public application shell', () => {
     ).toBeInTheDocument();
   });
 
+  it('keeps the same FAQ answers expanded when changing language', () => {
+    window.history.replaceState(null, '', '/faq');
+    render(<App />);
+
+    const availability = screen
+      .getByText('Where are services available?')
+      .closest('details')!;
+    availability.open = true;
+    const languageSelect = screen.getByRole('combobox', { name: 'Language' });
+    fireEvent.change(languageSelect, { target: { value: 'af' } });
+
+    expect(
+      screen.getByText('Waar is dienste beskikbaar?').closest('details'),
+    ).toBe(availability);
+    expect(availability).toHaveAttribute('open');
+    expect(
+      screen.getByText('Wat ontwikkel Agrijuune?').closest('details'),
+    ).not.toHaveAttribute('open');
+
+    availability.open = false;
+    fireEvent.change(languageSelect, { target: { value: 'en' } });
+    expect(
+      screen.getByText('Where are services available?').closest('details'),
+    ).not.toHaveAttribute('open');
+  });
+
   it('provides working Home and About / Contact links on the Services page', () => {
     window.history.replaceState(null, '', '/services');
     render(<App />);

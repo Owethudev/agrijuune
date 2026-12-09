@@ -21,8 +21,8 @@ export function FaqPage({ copy, title, headingRef }: FaqPageProps) {
       <p className="page-description">{copy.description}</p>
 
       <section className="faq-list" aria-label={copy.questionsLabel}>
-        {copy.questions.map(({ question, answer }) => (
-          <details className="faq-item" key={question}>
+        {copy.questions.map(({ id, question, answer }) => (
+          <details className="faq-item" key={id}>
             <summary>{question}</summary>
             <div className="faq-item__answer">
               <p>{answer}</p>
