@@ -11,6 +11,7 @@ import {
   getRoute,
   isTeamAuthCallbackUrl,
   normalizePath,
+  platformDemoId,
   routes,
   type AppPath,
 } from '../routing/routes';
@@ -75,19 +76,26 @@ function SiteApp() {
         : languageContent.notFound;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const previousPathRef = useRef(pathname);
+  const previousPathRef = useRef<string | null>(null);
 
   const navigateToPath = useCallback(
-    (path: AppPath) => {
+    (path: AppPath, section?: typeof platformDemoId) => {
       setIsNavigationOpen(false);
 
       const nextPath = normalizePath(path);
+      const hash = section ? `#${section}` : '';
       if (nextPath === pathname) {
-        headingRef.current?.focus();
+        if (section && window.location.hash !== hash) {
+          window.history.pushState(null, '', `${nextPath}${hash}`);
+        }
+        (section
+          ? document.getElementById(section)
+          : headingRef.current
+        )?.focus();
         return;
       }
 
-      window.history.pushState(null, '', nextPath);
+      window.history.pushState(null, '', `${nextPath}${hash}`);
       setPathname(nextPath);
     },
     [pathname],
@@ -112,7 +120,13 @@ function SiteApp() {
     });
 
     if (previousPathRef.current !== pathname) {
-      headingRef.current?.focus();
+      const isDemoLink =
+        pathname === '/' && window.location.hash === `#${platformDemoId}`;
+      if (isDemoLink) {
+        document.getElementById(platformDemoId)?.focus();
+      } else if (previousPathRef.current !== null) {
+        headingRef.current?.focus();
+      }
     }
 
     previousPathRef.current = pathname;
@@ -125,7 +139,11 @@ function SiteApp() {
     pathname,
   ]);
 
-  function navigate(event: MouseEvent<HTMLAnchorElement>, path: AppPath) {
+  function navigate(
+    event: MouseEvent<HTMLAnchorElement>,
+    path: AppPath,
+    section?: typeof platformDemoId,
+  ) {
     if (
       event.defaultPrevented ||
       event.button !== 0 ||
@@ -138,7 +156,7 @@ function SiteApp() {
     }
 
     event.preventDefault();
-    navigateToPath(path);
+    navigateToPath(path, section);
   }
 
   function handleNavigationKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -298,6 +316,7 @@ function SiteApp() {
             copy={languageContent.faq}
             title={page.title}
             headingRef={headingRef}
+            onExploreDemo={(event) => navigate(event, '/', platformDemoId)}
           />
         ) : isPrivacyPage ? (
           <PrivacyPage copy={languageContent.privacy} headingRef={headingRef} />

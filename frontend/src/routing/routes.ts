@@ -1,3 +1,5 @@
+export const platformDemoId = 'platform-demo';
+
 export const routes = [
   { path: '/' },
   { path: '/services' },

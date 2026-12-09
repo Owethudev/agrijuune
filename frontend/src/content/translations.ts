@@ -323,6 +323,7 @@ export type FaqPageCopy = {
   eyebrow: string;
   description: string;
   questionsLabel: string;
+  demoLinkLabel: string;
   questions: {
     id: FaqQuestionId;
     question: string;
@@ -853,6 +854,7 @@ export const translations: Record<Language, LanguageContent> = {
       description:
         'What Agrijuune is developing, how service scope is determined, and what is currently available.',
       questionsLabel: 'Questions and answers',
+      demoLinkLabel: 'Explore the guided demo',
       questions: [
         {
           id: 'overview',
@@ -894,7 +896,7 @@ export const translations: Record<Language, LanguageContent> = {
           id: 'demo',
           question: 'Can I view a demonstration?',
           answer:
-            'A guided demonstration is planned using fictional or sample farm and machinery information. It will not be a live customer system and will not require registration or farm details.',
+            'Yes. The guided demo uses fictional farm and machinery examples. It is not a live farm system, and you do not need to register or share farm details.',
         },
         {
           id: 'interest',
@@ -1468,6 +1470,7 @@ export const translations: Record<Language, LanguageContent> = {
       description:
         'Wat Agrijuune ontwikkel, hoe diensomvang bepaal word en wat tans beskikbaar is.',
       questionsLabel: 'Vrae en antwoorde',
+      demoLinkLabel: 'Verken die begeleide demonstrasie',
       questions: [
         {
           id: 'overview',
@@ -1510,7 +1513,7 @@ export const translations: Record<Language, LanguageContent> = {
           id: 'demo',
           question: 'Kan ek ’n demonstrasie sien?',
           answer:
-            '’n Begeleide demonstrasie met fiktiewe of voorbeeldinligting oor plase en masjinerie word beplan. Dit sal nie ’n regstreekse klantstelsel wees nie en sal nie registrasie of plaasbesonderhede vereis nie.',
+            'Ja. Die begeleide demonstrasie gebruik fiktiewe voorbeelde van plase en masjinerie. Dit is nie ’n stelsel vir werklike plaasbedrywighede nie. Geen registrasie of plaasbesonderhede is nodig nie.',
         },
         {
           id: 'interest',
