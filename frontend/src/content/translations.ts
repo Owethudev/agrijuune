@@ -308,11 +308,23 @@ export type AboutPageCopy = {
   };
 };
 
+type FaqQuestionId =
+  | 'overview'
+  | 'farm-technology'
+  | 'detailing'
+  | 'availability'
+  | 'scope-and-pricing'
+  | 'booking'
+  | 'demo'
+  | 'interest'
+  | 'after-enquiry';
+
 export type FaqPageCopy = {
   eyebrow: string;
   description: string;
   questionsLabel: string;
   questions: {
+    id: FaqQuestionId;
     question: string;
     answer: string;
   }[];
@@ -843,46 +855,55 @@ export const translations: Record<Language, LanguageContent> = {
       questionsLabel: 'Questions and answers',
       questions: [
         {
+          id: 'overview',
           question: 'What is Agrijuune developing?',
           answer:
             'Agrijuune presents two agricultural-service concepts: Farm Management Technology and Agricultural Machinery Detailing.',
         },
         {
+          id: 'farm-technology',
           question: 'What could Farm Management Technology include?',
           answer:
             'Potential areas include machinery and asset records, maintenance schedules and history, tools and equipment inventory, detailing records, dashboards and reports, and possible document storage after consultation. These capabilities are not all built or included by default.',
         },
         {
+          id: 'detailing',
           question: 'What does Agricultural Machinery Detailing include?',
           answer:
             'The planned service is on-site cleaning and detailing for tractors and agricultural machinery, tailored to the machine and customer requirements. It is not mechanical repair, fault diagnosis, formal technical inspection or food-safe sanitation.',
         },
         {
+          id: 'availability',
           question: 'Where are services available?',
           answer:
             'Gauteng, South Africa is the initial customer focus. The exact travel radius and service availability have not been confirmed.',
         },
         {
+          id: 'scope-and-pricing',
           question: 'How are scope and pricing decided?',
           answer:
             'Scope, package combinations, pricing, configuration and operating arrangements are discussed with each customer. Fixed packages, prices and guaranteed outcomes are not published.',
         },
         {
+          id: 'booking',
           question: 'Can I book machinery detailing online?',
           answer:
             'No. Online booking is not available. When enabled, the enquiry form is for discussion and does not create a booking.',
         },
         {
+          id: 'demo',
           question: 'Can I view a demonstration?',
           answer:
             'A guided demonstration is planned using fictional or sample farm and machinery information. It will not be a live customer system and will not require registration or farm details.',
         },
         {
+          id: 'interest',
           question: 'How can I express interest?',
           answer:
             'Agrijuune does not currently accept public enquiries or create customer requests.',
         },
         {
+          id: 'after-enquiry',
           question: 'What happens after I submit an enquiry?',
           answer:
             'There is no public enquiry form, and this demonstration does not create bookings or service commitments.',
@@ -1449,47 +1470,56 @@ export const translations: Record<Language, LanguageContent> = {
       questionsLabel: 'Vrae en antwoorde',
       questions: [
         {
+          id: 'overview',
           question: 'Wat ontwikkel Agrijuune?',
           answer:
             'Agrijuune stel twee landboudienskonsepte voor: Plaasbestuurstegnologie en skoonmaak en versorging van landboumasjinerie.',
         },
         {
+          id: 'farm-technology',
           question: 'Wat kan plaasbestuurstegnologie insluit?',
           answer:
             'Moontlike areas sluit masjien- en baterekords, instandhoudingskedules en -geskiedenis, voorraad van gereedskap en toerusting, detaileringsrekords, dashboards en verslae, en moontlike dokumentberging ná konsultasie in. Hierdie vermoëns is nie almal reeds gebou of by verstek ingesluit nie.',
         },
         {
+          id: 'detailing',
           question:
             'Wat sluit skoonmaak en versorging van landboumasjinerie in?',
           answer:
             'Die beplande diens is skoonmaak en versorging op die perseel vir trekkers en landboumasjinerie, aangepas volgens die masjien en klantvereistes. Dit is nie meganiese herstelwerk, foutdiagnose, formele tegniese inspeksie of voedselveilige sanitasie nie.',
         },
         {
+          id: 'availability',
           question: 'Waar is dienste beskikbaar?',
           answer:
             'Gauteng, Suid-Afrika is die aanvanklike kliëntfokus. Die presiese reisafstand en diensbeskikbaarheid is nog nie bevestig nie.',
         },
         {
+          id: 'scope-and-pricing',
           question: 'Hoe word omvang en pryse bepaal?',
           answer:
             'Omvang, kombinasies van pakkette, pryse, opstelling en bedryfsreëlings word met elke klant bespreek. Geen vaste pakkette, pryse of gewaarborgde uitkomste word gepubliseer nie.',
         },
         {
+          id: 'booking',
           question: 'Kan ek masjienversorging aanlyn bespreek?',
           answer:
             'Nee. Aanlyn bespreking is nie beskikbaar nie. Wanneer dit geaktiveer is, is die navraagvorm vir bespreking en skep dit nie ’n bespreking nie.',
         },
         {
+          id: 'demo',
           question: 'Kan ek ’n demonstrasie sien?',
           answer:
             '’n Begeleide demonstrasie met fiktiewe of voorbeeldinligting oor plase en masjinerie word beplan. Dit sal nie ’n regstreekse klantstelsel wees nie en sal nie registrasie of plaasbesonderhede vereis nie.',
         },
         {
+          id: 'interest',
           question: 'Hoe kan ek belangstelling toon?',
           answer:
             'Agrijuune aanvaar tans nie openbare navrae of skep klantversoeke nie.',
         },
         {
+          id: 'after-enquiry',
           question: 'Wat gebeur nadat ek ’n navraag indien?',
           answer:
             'Daar is geen openbare navraagvorm nie, en hierdie demonstrasie skep nie besprekings of diensverpligtinge nie.',
