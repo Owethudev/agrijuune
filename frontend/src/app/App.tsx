@@ -32,6 +32,18 @@ import { TeamAuthProvider } from '../auth/team-auth';
 import { useTeamAuth } from '../auth/team-auth-context';
 import './App.css';
 
+const languagePreferenceKey = 'agrijuune:language';
+
+function getInitialLanguage(): Language {
+  try {
+    return window.sessionStorage.getItem(languagePreferenceKey) === 'af'
+      ? 'af'
+      : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
 function getInitialPathname() {
   return initialTeamAuthCallback || isTeamAuthCallbackUrl(window.location)
     ? teamPaths.signIn
@@ -48,7 +60,7 @@ export function App() {
 
 function SiteApp() {
   const [pathname, setPathname] = useState(getInitialPathname);
-  const [language, setLanguage] = useState<Language>('en');
+  const [language, setLanguage] = useState(getInitialLanguage);
   const [isNavigationOpen, setIsNavigationOpen] = useState(false);
   const { signOut, state: authState } = useTeamAuth();
   const activeRoute = getRoute(pathname);
@@ -169,6 +181,11 @@ function SiteApp() {
   function handleLanguageChange(value: string) {
     if (value === 'en' || value === 'af') {
       setLanguage(value);
+      try {
+        window.sessionStorage.setItem(languagePreferenceKey, value);
+      } catch {
+        // The current page still switches when browser storage is unavailable.
+      }
     }
   }
 
