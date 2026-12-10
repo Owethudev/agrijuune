@@ -9,7 +9,7 @@ import {
   within,
 } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 
 const publicPages = [
@@ -47,6 +47,7 @@ const publicPages = [
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
+  window.sessionStorage.clear();
 });
 
 afterEach(() => {
@@ -59,6 +60,65 @@ afterEach(() => {
 });
 
 describe('public application shell', () => {
+  it('keeps the chosen language when the page reloads in the same tab', () => {
+    window.history.replaceState(null, '', '/faq');
+    const { unmount } = render(<App />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), {
+      target: { value: 'af' },
+    });
+    unmount();
+
+    const reloaded = render(<App />);
+    expect(screen.getByRole('combobox')).toHaveValue('af');
+    expect(document.documentElement.lang).toBe('af-ZA');
+    expect(window.location.pathname).toBe('/faq');
+
+    fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: 'en' },
+    });
+    reloaded.unmount();
+
+    render(<App />);
+    expect(screen.getByRole('combobox', { name: 'Language' })).toHaveValue(
+      'en',
+    );
+    expect(document.documentElement.lang).toBe('en-ZA');
+  });
+
+  it('defaults to English when the stored language is not supported', () => {
+    window.sessionStorage.setItem('agrijuune:language', 'de');
+    render(<App />);
+
+    expect(screen.getByRole('combobox', { name: 'Language' })).toHaveValue(
+      'en',
+    );
+  });
+
+  it('lets visitors switch languages even when browser storage is unavailable', () => {
+    const read = vi
+      .spyOn(Storage.prototype, 'getItem')
+      .mockImplementation(() => {
+        throw new Error('Storage unavailable');
+      });
+    const write = vi
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(() => {
+        throw new Error('Storage unavailable');
+      });
+    try {
+      render(<App />);
+      fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), {
+        target: { value: 'af' },
+      });
+
+      expect(screen.getByRole('combobox')).toHaveValue('af');
+      expect(document.documentElement.lang).toBe('af-ZA');
+    } finally {
+      read.mockRestore();
+      write.mockRestore();
+    }
+  });
+
   it('keeps the public homepage and adds team sign-in to the menu', () => {
     render(<App />);
 
