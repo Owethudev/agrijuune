@@ -205,3 +205,20 @@ test('the FAQ opens the guided demo in the visitor’s chosen language', async (
     page.getByRole('heading', { name: 'Gereelde vrae', level: 1 }),
   ).toBeFocused();
 });
+
+test('Home clears a demo link without breaking Back and Forward', async ({
+  page,
+}) => {
+  await page.goto('/#platform-demo');
+  await page.getByRole('link', { name: 'Agrijuune home' }).press('Enter');
+
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/#platform-demo$/);
+  await expect(page.getByRole('button', { name: 'Start demo' })).toBeVisible();
+
+  await page.goForward();
+  await expect(page).toHaveURL(/\/$/);
+});

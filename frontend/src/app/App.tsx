@@ -85,7 +85,7 @@ function SiteApp() {
       const nextPath = normalizePath(path);
       const hash = section ? `#${section}` : '';
       if (nextPath === pathname) {
-        if (section && window.location.hash !== hash) {
+        if (window.location.hash !== hash) {
           window.history.pushState(null, '', `${nextPath}${hash}`);
         }
         (section

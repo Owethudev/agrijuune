@@ -374,6 +374,36 @@ describe('public application shell', () => {
     ).not.toHaveAttribute('open');
   });
 
+  it.each([
+    { fragment: '#platform-demo', link: 'Agrijuune home' },
+    { fragment: '#divisions', link: 'Home' },
+    { fragment: '#interest', link: 'Home' },
+  ])(
+    'clears $fragment when $link goes to the homepage',
+    ({ fragment, link }) => {
+      window.history.replaceState(null, '', `/${fragment}`);
+      render(<App />);
+
+      const header = screen.getByRole('banner');
+      const home = within(header).getByRole('link', { name: link });
+      const heading = screen.getByRole('heading', {
+        level: 1,
+        name: 'Practical farm support, in one place.',
+      });
+      const initialLength = window.history.length;
+
+      fireEvent.click(home);
+
+      expect(window.location.pathname).toBe('/');
+      expect(window.location.hash).toBe('');
+      expect(heading).toHaveFocus();
+      expect(window.history.length).toBe(initialLength + 1);
+
+      fireEvent.click(home);
+      expect(window.history.length).toBe(initialLength + 1);
+    },
+  );
+
   it('provides working Home and About / Contact links on the Services page', () => {
     window.history.replaceState(null, '', '/services');
     render(<App />);
