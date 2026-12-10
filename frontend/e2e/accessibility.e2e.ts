@@ -146,3 +146,39 @@ test('dashboard preview wraps keyboard focus and restores it on close', async ({
     page.getByRole('button', { name: 'Customer dashboard preview' }),
   ).toBeFocused();
 });
+
+test('keeps keyboard focus in the guided demo when finishing and restarting', async ({
+  page,
+}) => {
+  await page.goto('/#platform-demo');
+  const start = page.getByRole('button', { name: 'Start demo', exact: true });
+  await expect(start).not.toBeFocused();
+  await start.press('Enter');
+
+  const dashboard = page.getByRole('dialog', {
+    name: 'Your Farm Operations Dashboard',
+  });
+  await expect(dashboard).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dashboard).toBeHidden();
+
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  for (let step = 1; step < 6; step++) {
+    await next.press('Enter');
+  }
+  await page.getByRole('button', { name: 'Finish demo' }).press('Enter');
+  await expect(
+    page.getByRole('heading', {
+      name: 'You have reached the end of the demo.',
+    }),
+  ).toBeFocused();
+
+  await page.keyboard.press('Tab');
+  await expect(
+    page.getByRole('button', { name: 'Restart demo' }),
+  ).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(start).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dashboard).toBeVisible();
+});
