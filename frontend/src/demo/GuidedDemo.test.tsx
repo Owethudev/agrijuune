@@ -16,6 +16,7 @@ describe('GuidedDemo', () => {
       screen.getByText('Fictional demonstration data'),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Start demo' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
 
     const expectedTitles = [
       'Machinery register',
@@ -44,16 +45,19 @@ describe('GuidedDemo', () => {
         level: 3,
         name: 'You have reached the end of the demo.',
       }),
-    ).toBeInTheDocument();
+    ).toHaveFocus();
     expect(
       screen.getByText('Fictional demonstration data'),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Restart demo' }));
+    expect(screen.getByRole('button', { name: 'Start demo' })).toHaveFocus();
   });
 
   it('supports back and restart controls', () => {
     render(<GuidedDemo copy={translations.en.home.demo} language="en" />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Start demo' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByText('Step 2 of 6')).toBeInTheDocument();
 
@@ -64,9 +68,7 @@ describe('GuidedDemo', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Restart demo' }));
-    expect(
-      screen.getByRole('button', { name: 'Start demo' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start demo' })).toHaveFocus();
   });
 
   it('localizes the fictional notice, first record, and controls', () => {

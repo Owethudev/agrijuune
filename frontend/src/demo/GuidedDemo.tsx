@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { HomePageCopy, Language } from '../content/translations';
 import { DashboardPreview } from './DashboardPreview';
 import {
@@ -17,6 +17,9 @@ export function GuidedDemo({ copy, language }: GuidedDemoProps) {
   const [currentStep, setCurrentStep] = useState<number | null>(null);
   const [isDashboardOpen, setIsDashboardOpen] = useState(false);
   const previewButtonRef = useRef<HTMLButtonElement>(null);
+  const completionHeadingRef = useRef<HTMLHeadingElement>(null);
+  const startButtonRef = useRef<HTMLButtonElement>(null);
+  const shouldFocusStart = useRef(false);
   const activeStepIndex =
     currentStep !== null && currentStep < DEMO_CAPABILITY_RECORDS.length
       ? currentStep
@@ -24,6 +27,15 @@ export function GuidedDemo({ copy, language }: GuidedDemoProps) {
   const activeCapability =
     activeStepIndex !== null ? DEMO_CAPABILITY_RECORDS[activeStepIndex] : null;
   const isComplete = currentStep === DEMO_CAPABILITY_RECORDS.length;
+
+  useLayoutEffect(() => {
+    if (isComplete) {
+      completionHeadingRef.current?.focus();
+    } else if (currentStep === null && shouldFocusStart.current) {
+      shouldFocusStart.current = false;
+      startButtonRef.current?.focus();
+    }
+  }, [currentStep, isComplete]);
 
   if (activeStepIndex !== null && !activeCapability) {
     throw new Error(`Missing demo capability for step ${activeStepIndex}.`);
@@ -52,6 +64,7 @@ export function GuidedDemo({ copy, language }: GuidedDemoProps) {
   }
 
   function restartDemo() {
+    shouldFocusStart.current = true;
     setCurrentStep(null);
     setIsDashboardOpen(false);
   }
@@ -69,6 +82,7 @@ export function GuidedDemo({ copy, language }: GuidedDemoProps) {
             className="button button--primary"
             type="button"
             onClick={startDemo}
+            ref={startButtonRef}
           >
             {copy.startButton}
           </button>
@@ -160,7 +174,9 @@ export function GuidedDemo({ copy, language }: GuidedDemoProps) {
 
       {isComplete && (
         <div className="guided-demo__completion" aria-live="polite">
-          <h3>{copy.completionTitle}</h3>
+          <h3 ref={completionHeadingRef} tabIndex={-1}>
+            {copy.completionTitle}
+          </h3>
           <p>{copy.completionDescription}</p>
           <button
             className="button button--primary"
