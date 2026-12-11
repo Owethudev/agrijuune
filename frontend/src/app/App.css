@@ -291,6 +291,10 @@ main:focus-visible {
   line-height: var(--line-height-body);
 }
 
+.not-found-home-link {
+  margin-top: var(--space-3);
+}
+
 .site-footer {
   background: var(--agrijuune-navy);
   color: var(--color-surface-subtle);

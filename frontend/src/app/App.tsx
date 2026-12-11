@@ -344,6 +344,13 @@ function SiteApp() {
               {page.title}
             </h1>
             <p className="page-description">{page.description}</p>
+            <a
+              className="button button--primary not-found-home-link"
+              href="/"
+              onClick={(event) => navigate(event, '/')}
+            >
+              {languageContent.notFound.homeLinkLabel}
+            </a>
           </div>
         )}
       </main>
