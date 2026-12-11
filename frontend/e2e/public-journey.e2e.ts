@@ -30,6 +30,29 @@ test('recovers from an unknown route with a localized home link', async ({
   await expect(homeLink).toBeVisible();
 });
 
+test('keeps the division enquiry links when the demo fixture enables enquiries', async ({
+  page,
+}) => {
+  for (const { path, hash } of [
+    { path: '/', hash: '#interest' },
+    { path: '/services', hash: '#services-enquiry' },
+  ]) {
+    await page.goto(path);
+    const links = page
+      .locator('.division-card')
+      .getByRole('link', { name: /^Express interest in / });
+    await expect(links).toHaveCount(2);
+    for (const link of await links.all()) {
+      await expect(link).toHaveAttribute('href', hash);
+      await link.focus();
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(new RegExp(hash + '$'));
+      await expect(page.locator(hash).getByLabel('Your name')).toBeVisible();
+      await page.goBack();
+    }
+  }
+});
+
 const successResponse = {
   success: true,
   data: {

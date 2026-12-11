@@ -63,11 +63,21 @@ export function ServicesPage({
             copy={divisions.technology}
             variant="technology"
             ctaHref="#services-enquiry"
+            ctaLabel={
+              enquiryCollectionEnabled
+                ? divisions.technology.ctaLabel
+                : copy.enquiry.eyebrow
+            }
           />
           <DivisionCard
             copy={divisions.detailing}
             variant="detailing"
             ctaHref="#services-enquiry"
+            ctaLabel={
+              enquiryCollectionEnabled
+                ? divisions.detailing.ctaLabel
+                : copy.enquiry.eyebrow
+            }
           />
         </div>
       </section>

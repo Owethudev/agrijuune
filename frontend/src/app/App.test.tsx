@@ -294,7 +294,11 @@ describe('public application shell', () => {
       screen.getByRole('link', { name: 'Explore the demo' }),
     ).toHaveAttribute('href', '#platform-demo');
     expect(
-      screen.getByRole('link', { name: 'Project information' }),
+      within(
+        screen.getByRole('region', {
+          name: 'Practical farm support, in one place.',
+        }),
+      ).getByRole('link', { name: 'Project information' }),
     ).toHaveAttribute('href', '#interest');
     expect(document.querySelector('#platform-demo')).toBeInTheDocument();
     expect(
@@ -336,15 +340,51 @@ describe('public application shell', () => {
     expect(
       screen.getByText(/not represented as food-safe sanitation/i),
     ).toBeInTheDocument();
-    const interestLink = screen.getByRole('link', {
-      name: 'Project information',
-    });
+    const interestLink = within(
+      screen.getByRole('navigation', { name: 'Services' }),
+    ).getByRole('link', { name: 'Project information' });
     expect(interestLink).toHaveAttribute('href', '#services-enquiry');
     expect(document.querySelector('#services-enquiry')).toBeInTheDocument();
     expect(
       screen.getByText(/No form is available. Do not send real personal/i),
     ).toBeInTheDocument();
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { path: '/', hash: '#interest' },
+    { path: '/services', hash: '#services-enquiry' },
+  ])('labels the showcase division links on $path', ({ path, hash }) => {
+    window.history.replaceState(null, '', path);
+    render(<App />);
+
+    const articles = within(screen.getByRole('main')).getAllByRole('article');
+    const divisionCards = articles.filter((article) =>
+      article.classList.contains('division-card'),
+    );
+    expect(divisionCards).toHaveLength(2);
+
+    for (const card of divisionCards) {
+      expect(
+        within(card).getByRole('link', { name: 'Project information' }),
+      ).toHaveAttribute('href', hash);
+    }
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), {
+      target: { value: 'af' },
+    });
+
+    for (const card of divisionCards) {
+      expect(
+        within(card).getByRole('link', { name: 'Projekinligting' }),
+      ).toHaveAttribute('href', hash);
+    }
+
+    const destination = document.querySelector<HTMLElement>(hash);
+    expect(destination).toHaveTextContent(
+      'Openbare navrae word nie aanvaar nie.',
+    );
+    expect(destination?.querySelector('form')).toBeNull();
   });
 
   it('identifies the About page with no business contact', () => {
