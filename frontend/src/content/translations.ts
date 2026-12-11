@@ -355,7 +355,7 @@ type LanguageContent = {
   faq: FaqPageCopy;
   privacy: PrivacyPageCopy;
   routes: Partial<Record<RoutePath, RouteCopy>>;
-  notFound: Omit<RouteCopy, 'label'>;
+  notFound: Omit<RouteCopy, 'label'> & { homeLinkLabel: string };
 };
 
 const englishRoutes: Record<RoutePath, RouteCopy> = {
@@ -942,6 +942,7 @@ export const translations: Record<Language, LanguageContent> = {
     notFound: {
       title: 'Page not found',
       description: 'The page you requested could not be found.',
+      homeLinkLabel: 'Back to home',
     },
   },
   af: {
@@ -1532,6 +1533,7 @@ export const translations: Record<Language, LanguageContent> = {
     notFound: {
       title: 'Bladsy nie gevind nie',
       description: 'Die bladsy waarna u soek, kon nie gevind word nie.',
+      homeLinkLabel: 'Terug na tuisblad',
     },
   },
 };

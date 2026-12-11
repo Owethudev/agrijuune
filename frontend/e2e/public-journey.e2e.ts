@@ -1,5 +1,35 @@
 import { expect, test, type Page } from '@playwright/test';
 
+test('recovers from an unknown route with a localized home link', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/stale-demo-link');
+  const main = page.getByRole('main');
+  await expect(
+    main.getByRole('heading', { name: 'Page not found' }),
+  ).toBeVisible();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    'content',
+    'noindex,nofollow',
+  );
+  await expect(main.getByRole('link', { name: 'Back to home' })).toBeVisible();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('combobox').selectOption('af');
+  const homeLink = main.getByRole('link', { name: 'Terug na tuisblad' });
+  await expect(homeLink).toHaveAttribute('href', '/');
+  await homeLink.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/$/);
+  await expect(main.getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'af-ZA');
+  await page.goBack();
+  await expect(
+    main.getByRole('heading', { name: 'Bladsy nie gevind nie' }),
+  ).toBeFocused();
+  await expect(homeLink).toBeVisible();
+});
+
 const successResponse = {
   success: true,
   data: {
