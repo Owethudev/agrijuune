@@ -5,9 +5,15 @@ type DivisionCardProps = {
   copy: HomeDivisionCopy;
   variant: 'technology' | 'detailing';
   ctaHref: string;
+  ctaLabel: string;
 };
 
-export function DivisionCard({ copy, variant, ctaHref }: DivisionCardProps) {
+export function DivisionCard({
+  copy,
+  variant,
+  ctaHref,
+  ctaLabel,
+}: DivisionCardProps) {
   return (
     <article
       className={`division-card division-card--${variant}`}
@@ -22,7 +28,7 @@ export function DivisionCard({ copy, variant, ctaHref }: DivisionCardProps) {
         ))}
       </ul>
       <a className="division-card__link" href={ctaHref}>
-        {copy.ctaLabel}
+        {ctaLabel}
       </a>
     </article>
   );

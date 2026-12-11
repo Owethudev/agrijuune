@@ -143,11 +143,21 @@ export function HomePage({ copy, headingRef, language }: HomePageProps) {
             copy={copy.divisions.technology}
             variant="technology"
             ctaHref="#interest"
+            ctaLabel={
+              enquiryCollectionEnabled
+                ? copy.divisions.technology.ctaLabel
+                : copy.interest.eyebrow
+            }
           />
           <DivisionCard
             copy={copy.divisions.detailing}
             variant="detailing"
             ctaHref="#interest"
+            ctaLabel={
+              enquiryCollectionEnabled
+                ? copy.divisions.detailing.ctaLabel
+                : copy.interest.eyebrow
+            }
           />
         </div>
         <p className="home-disclaimer">{copy.divisions.disclaimer}</p>
