@@ -182,3 +182,31 @@ test('keeps keyboard focus in the guided demo when finishing and restarting', as
   await page.keyboard.press('Enter');
   await expect(dashboard).toBeVisible();
 });
+
+test('the photo gallery keeps its usual conveyor when motion is allowed', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const gallery = page.locator('.home-gallery');
+  const track = gallery.locator('.home-gallery__conveyor-track');
+
+  await expect(track).toHaveCSS('animation-name', 'home-gallery-conveyor-left');
+  await expect(track).toHaveCSS('animation-play-state', 'running');
+  await expect(gallery.getByRole('button')).toHaveCount(0);
+});
+
+test('reduced motion shows all three gallery photos without animation', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const gallery = page.locator('.home-gallery');
+  const track = gallery.locator('.home-gallery__conveyor-track');
+
+  await expect(track).toHaveCSS('animation-name', 'none');
+  await expect(gallery.getByRole('button')).toHaveCount(0);
+  await expect(track.locator('figure:visible')).toHaveCount(3);
+  await expect(track.getByRole('img')).toHaveCount(3);
+});
