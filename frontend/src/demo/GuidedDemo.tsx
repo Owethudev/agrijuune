@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import type { MouseEvent } from 'react';
 import type { HomePageCopy, Language } from '../content/translations';
 import { DashboardPreview } from './DashboardPreview';
 import {
@@ -20,6 +21,8 @@ export function GuidedDemo({ copy, language }: GuidedDemoProps) {
   const completionHeadingRef = useRef<HTMLHeadingElement>(null);
   const startButtonRef = useRef<HTMLButtonElement>(null);
   const shouldFocusStart = useRef(false);
+  const capabilityHeadingRef = useRef<HTMLHeadingElement>(null);
+  const shouldFocusFirstStep = useRef(false);
   const activeStepIndex =
     currentStep !== null && currentStep < DEMO_CAPABILITY_RECORDS.length
       ? currentStep
@@ -34,6 +37,9 @@ export function GuidedDemo({ copy, language }: GuidedDemoProps) {
     } else if (currentStep === null && shouldFocusStart.current) {
       shouldFocusStart.current = false;
       startButtonRef.current?.focus();
+    } else if (currentStep === 0 && shouldFocusFirstStep.current) {
+      shouldFocusFirstStep.current = false;
+      capabilityHeadingRef.current?.focus();
     }
   }, [currentStep, isComplete]);
 
@@ -57,8 +63,10 @@ export function GuidedDemo({ copy, language }: GuidedDemoProps) {
     }
   }
 
-  function showPreviousStep() {
+  function showPreviousStep(event: MouseEvent<HTMLButtonElement>) {
     if (currentStep !== null && currentStep > 0) {
+      shouldFocusFirstStep.current =
+        currentStep === 1 && document.activeElement === event.currentTarget;
       setCurrentStep(currentStep - 1);
     }
   }
@@ -105,7 +113,9 @@ export function GuidedDemo({ copy, language }: GuidedDemoProps) {
 
           <article className="guided-demo__capability" aria-live="polite">
             <p className="guided-demo__badge">{copy.potentialLabel}</p>
-            <h3>{activeCapability.title[language]}</h3>
+            <h3 ref={capabilityHeadingRef} tabIndex={-1}>
+              {activeCapability.title[language]}
+            </h3>
             <p>{activeCapability.description[language]}</p>
 
             {activeCapability.id === 'machinery-register' && (
