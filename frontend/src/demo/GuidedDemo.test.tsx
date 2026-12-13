@@ -71,6 +71,39 @@ describe('GuidedDemo', () => {
     expect(screen.getByRole('button', { name: 'Start demo' })).toHaveFocus();
   });
 
+  it.each([
+    ['en', 'Machinery register'],
+    ['af', 'Masjinerieregister'],
+  ] as const)(
+    'keeps focus inside the %s demo when Back becomes disabled',
+    (language, firstStepTitle) => {
+      const copy = translations[language].home.demo;
+      render(<GuidedDemo copy={copy} language={language} />);
+
+      fireEvent.click(screen.getByRole('button', { name: copy.startButton }));
+      fireEvent.keyDown(document, { key: 'Escape' });
+      const next = screen.getByRole('button', { name: copy.nextButton });
+      const back = screen.getByRole('button', { name: copy.backButton });
+      fireEvent.click(next);
+      fireEvent.click(next);
+
+      back.focus();
+      fireEvent.click(back);
+      expect(back).toHaveFocus();
+      fireEvent.click(back);
+      expect(back).toBeDisabled();
+      expect(
+        screen.getByRole('heading', { level: 3, name: firstStepTitle }),
+      ).toHaveFocus();
+      expect(next).toBeEnabled();
+
+      fireEvent.click(next);
+      next.focus();
+      fireEvent.click(back);
+      expect(next).toHaveFocus();
+    },
+  );
+
   it('localizes the fictional notice, first record, and controls', () => {
     render(<GuidedDemo copy={translations.af.home.demo} language="af" />);
 

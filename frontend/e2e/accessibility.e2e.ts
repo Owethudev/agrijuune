@@ -248,3 +248,33 @@ test('dashboard tabs support arrows, wrapping, Home, End and focusable content',
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 });
+
+test('keeps focus on the first demo step when Back becomes disabled', async ({
+  page,
+}) => {
+  await page.goto('/#platform-demo');
+  await page
+    .getByRole('button', { name: 'Start demo', exact: true })
+    .press('Enter');
+  const dashboard = page.getByRole('dialog');
+  await expect(dashboard).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dashboard).toBeHidden();
+
+  const next = page.getByRole('button', { name: 'Next', exact: true });
+  const back = page.getByRole('button', { name: 'Back', exact: true });
+  await next.press('Enter');
+  await next.press('Enter');
+  await back.press('Enter');
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(back).toBeDisabled();
+  await expect(
+    page.getByRole('heading', { name: 'Machinery register', exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(next).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Step 2 of 6', { exact: true })).toBeVisible();
+});
