@@ -210,3 +210,41 @@ test('reduced motion shows all three gallery photos without animation', async ({
   await expect(track.locator('figure:visible')).toHaveCount(3);
   await expect(track.getByRole('img')).toHaveCount(3);
 });
+
+test('dashboard tabs support arrows, wrapping, Home, End and focusable content', async ({
+  page,
+}) => {
+  await page.goto('/#platform-demo');
+  await page
+    .getByRole('button', { name: 'Start demo', exact: true })
+    .press('Enter');
+
+  const dialog = page.getByRole('dialog');
+  const tabs = dialog.getByRole('tab');
+  const overview = dialog.getByRole('tab', { name: 'Overview', exact: true });
+  const fleet = tabs.nth(1);
+  const schedule = dialog.getByRole('tab', { name: 'Schedule', exact: true });
+
+  await page.keyboard.press('Tab');
+  await expect(overview).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(fleet).toBeFocused();
+  await expect(fleet).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('End');
+  await expect(schedule).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(overview).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(schedule).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(overview).toBeFocused();
+  await expect(dialog.getByRole('tabpanel')).toHaveCount(1);
+  await page.keyboard.press('Tab');
+  await expect(
+    dialog.getByRole('tabpanel', { name: 'Overview' }),
+  ).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(overview).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});

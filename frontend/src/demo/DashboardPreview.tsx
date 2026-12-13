@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { HomePageCopy, Language } from '../content/translations';
 import { DEMO_MACHINERY_RECORDS } from './demoData';
 import './DashboardPreview.css';
 
-type DashboardTab = 'overview' | 'fleet' | 'schedule';
+const dashboardTabs = ['overview', 'fleet', 'schedule'] as const;
+type DashboardTab = (typeof dashboardTabs)[number];
 
 type DashboardPreviewProps = {
   copy: HomePageCopy['demo']['dashboard'];
@@ -20,6 +22,41 @@ export function DashboardPreview({
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<
+    Partial<Record<DashboardTab, HTMLButtonElement | null>>
+  >({});
+
+  function handleTabKey(
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    tabId: DashboardTab,
+  ) {
+    const currentIndex = dashboardTabs.indexOf(tabId);
+    const lastIndex = dashboardTabs.length - 1;
+    let nextIndex: number;
+
+    switch (event.key) {
+      case 'ArrowRight':
+        nextIndex = currentIndex === lastIndex ? 0 : currentIndex + 1;
+        break;
+      case 'ArrowLeft':
+        nextIndex = currentIndex === 0 ? lastIndex : currentIndex - 1;
+        break;
+      case 'Home':
+        nextIndex = 0;
+        break;
+      case 'End':
+        nextIndex = lastIndex;
+        break;
+      default:
+        return;
+    }
+
+    const nextTab = dashboardTabs[nextIndex];
+    if (!nextTab) return;
+    event.preventDefault();
+    setActiveTab(nextTab);
+    tabRefs.current[nextTab]?.focus();
+  }
 
   useEffect(() => {
     closeButtonRef.current?.focus();
@@ -34,7 +71,9 @@ export function DashboardPreview({
       if (event.key !== 'Tab' || !dialog) return;
 
       const controls = Array.from(
-        dialog.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]'),
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), a[href], [role="tabpanel"]',
+        ),
       ).filter(
         (control) =>
           control.tabIndex >= 0 && control.getClientRects().length > 0,
@@ -140,130 +179,121 @@ export function DashboardPreview({
           role="tablist"
           aria-label={copy.tabsLabel}
         >
-          {(
-            [
-              ['overview', copy.tabs.overview],
-              ['fleet', copy.tabs.fleet],
-              ['schedule', copy.tabs.schedule],
-            ] as const
-          ).map(([tabId, label]) => (
+          {dashboardTabs.map((tabId) => (
             <button
               key={tabId}
               id={`dashboard-tab-${tabId}`}
               type="button"
               role="tab"
+              ref={(node) => {
+                tabRefs.current[tabId] = node;
+              }}
+              tabIndex={activeTab === tabId ? 0 : -1}
               aria-selected={activeTab === tabId}
               aria-controls={`dashboard-panel-${tabId}`}
               className={`dashboard-preview__tab${
                 activeTab === tabId ? ' dashboard-preview__tab--active' : ''
               }`}
               onClick={() => setActiveTab(tabId)}
+              onKeyDown={(event) => handleTabKey(event, tabId)}
             >
-              {label}
+              {copy.tabs[tabId]}
             </button>
           ))}
         </div>
 
         <div className="dashboard-preview__body">
-          {activeTab === 'overview' && (
-            <div
-              id="dashboard-panel-overview"
-              role="tabpanel"
-              aria-labelledby="dashboard-tab-overview"
-              className="dashboard-preview__grid"
-            >
-              <section className="dashboard-preview__panel">
-                <h3>{copy.fleetTitle}</h3>
-                <ul className="dashboard-preview__list">
-                  {DEMO_MACHINERY_RECORDS.map((machine, index) => (
-                    <li
-                      key={machine.id}
-                      className="dashboard-preview__list-item"
-                    >
-                      <div>
-                        <strong>{machine.name[language]}</strong>
-                        <span>{machine.model[language]}</span>
-                      </div>
-                      <span className="dashboard-preview__pill">
-                        {fleetStatuses[index] ?? copy.statuses.active}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-
-              <section className="dashboard-preview__panel">
-                <h3>{copy.fieldsTitle}</h3>
-                <ul className="dashboard-preview__list">
-                  {copy.fields.map((field) => (
-                    <li
-                      key={field.name}
-                      className="dashboard-preview__list-item"
-                    >
-                      <div>
-                        <strong>{field.name}</strong>
-                        <span>{field.crop}</span>
-                      </div>
-                      <span className="dashboard-preview__pill">
-                        {field.status}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            </div>
-          )}
-
-          {activeTab === 'fleet' && (
-            <div
-              id="dashboard-panel-fleet"
-              role="tabpanel"
-              aria-labelledby="dashboard-tab-fleet"
-              className="dashboard-preview__panel"
-            >
-              <h3>{copy.toolsTitle}</h3>
+          <div
+            id="dashboard-panel-overview"
+            role="tabpanel"
+            aria-labelledby="dashboard-tab-overview"
+            hidden={activeTab !== 'overview'}
+            tabIndex={0}
+            className="dashboard-preview__grid"
+          >
+            <section className="dashboard-preview__panel">
+              <h3>{copy.fleetTitle}</h3>
               <ul className="dashboard-preview__list">
-                {copy.tools.map((tool) => (
-                  <li key={tool.name} className="dashboard-preview__list-item">
+                {DEMO_MACHINERY_RECORDS.map((machine, index) => (
+                  <li key={machine.id} className="dashboard-preview__list-item">
                     <div>
-                      <strong>{tool.name}</strong>
-                      <span>{tool.location}</span>
+                      <strong>{machine.name[language]}</strong>
+                      <span>{machine.model[language]}</span>
                     </div>
                     <span className="dashboard-preview__pill">
-                      {tool.status}
+                      {fleetStatuses[index] ?? copy.statuses.active}
                     </span>
                   </li>
                 ))}
               </ul>
-            </div>
-          )}
+            </section>
 
-          {activeTab === 'schedule' && (
-            <div
-              id="dashboard-panel-schedule"
-              role="tabpanel"
-              aria-labelledby="dashboard-tab-schedule"
-              className="dashboard-preview__panel"
-            >
-              <h3>{copy.scheduleTitle}</h3>
+            <section className="dashboard-preview__panel">
+              <h3>{copy.fieldsTitle}</h3>
               <ul className="dashboard-preview__list">
-                {copy.scheduleItems.map((item) => (
-                  <li
-                    key={`${item.date}-${item.asset}`}
-                    className="dashboard-preview__list-item"
-                  >
+                {copy.fields.map((field) => (
+                  <li key={field.name} className="dashboard-preview__list-item">
                     <div>
-                      <strong>
-                        {item.date} — {item.task}
-                      </strong>
-                      <span>{item.asset}</span>
+                      <strong>{field.name}</strong>
+                      <span>{field.crop}</span>
                     </div>
-                    <span className="dashboard-preview__pill">{item.type}</span>
+                    <span className="dashboard-preview__pill">
+                      {field.status}
+                    </span>
                   </li>
                 ))}
               </ul>
-            </div>
-          )}
+            </section>
+          </div>
+
+          <div
+            id="dashboard-panel-fleet"
+            role="tabpanel"
+            aria-labelledby="dashboard-tab-fleet"
+            hidden={activeTab !== 'fleet'}
+            tabIndex={0}
+            className="dashboard-preview__panel"
+          >
+            <h3>{copy.toolsTitle}</h3>
+            <ul className="dashboard-preview__list">
+              {copy.tools.map((tool) => (
+                <li key={tool.name} className="dashboard-preview__list-item">
+                  <div>
+                    <strong>{tool.name}</strong>
+                    <span>{tool.location}</span>
+                  </div>
+                  <span className="dashboard-preview__pill">{tool.status}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div
+            id="dashboard-panel-schedule"
+            role="tabpanel"
+            aria-labelledby="dashboard-tab-schedule"
+            hidden={activeTab !== 'schedule'}
+            tabIndex={0}
+            className="dashboard-preview__panel"
+          >
+            <h3>{copy.scheduleTitle}</h3>
+            <ul className="dashboard-preview__list">
+              {copy.scheduleItems.map((item) => (
+                <li
+                  key={`${item.date}-${item.asset}`}
+                  className="dashboard-preview__list-item"
+                >
+                  <div>
+                    <strong>
+                      {item.date} — {item.task}
+                    </strong>
+                    <span>{item.asset}</span>
+                  </div>
+                  <span className="dashboard-preview__pill">{item.type}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
 
         <footer className="dashboard-preview__footer">
