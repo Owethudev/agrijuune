@@ -88,6 +88,7 @@ function SiteApp() {
         : languageContent.notFound;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const navigationRef = useRef<HTMLElement>(null);
   const previousPathRef = useRef<string | null>(null);
 
   const navigateToPath = useCallback(
@@ -115,13 +116,30 @@ function SiteApp() {
 
   useEffect(() => {
     const handlePopState = () => {
-      setPathname(normalizePath(window.location.pathname));
+      const nextPath = normalizePath(window.location.pathname);
+      const menuButton = menuButtonRef.current;
+
+      // A fragment-only history traversal does not run the route focus effect.
+      // Keep focus out of the menu that is about to become hidden.
+      if (
+        isNavigationOpen &&
+        pathname === '/' &&
+        nextPath === pathname &&
+        window.location.hash === '' &&
+        menuButton &&
+        window.getComputedStyle(menuButton).display !== 'none' &&
+        navigationRef.current?.contains(document.activeElement)
+      ) {
+        headingRef.current?.focus({ preventScroll: true });
+      }
+
+      setPathname(nextPath);
       setIsNavigationOpen(false);
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [isNavigationOpen, pathname]);
 
   useEffect(() => {
     updatePageMetadata({
@@ -220,6 +238,7 @@ function SiteApp() {
           </button>
 
           <nav
+            ref={navigationRef}
             id="primary-navigation"
             className={`primary-navigation${isNavigationOpen ? ' primary-navigation--open' : ''}`}
             aria-label={languageContent.shared.primaryNavigationLabel}

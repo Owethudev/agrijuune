@@ -723,6 +723,31 @@ describe('public application shell', () => {
     ).toHaveFocus();
   });
 
+  it.each([true, false])(
+    'restores focus on Forward from the demo only if the menu held focus (%s)',
+    (menuHeldFocus) => {
+      window.history.replaceState(null, '', '/#platform-demo');
+      render(<App />);
+      const navigation = screen.getByRole('navigation', { name: 'Primary' });
+      const menu = screen.getByRole('button', { name: 'Menu' });
+      const heading = screen.getByRole('heading', { level: 1 });
+      const focused = menuHeldFocus
+        ? within(navigation).getByRole('link', { name: 'Services' })
+        : screen.getByRole('link', { name: 'Skip to main content' });
+
+      fireEvent.click(menu);
+      focused.focus();
+      expect(focused).toHaveFocus();
+      act(() => {
+        window.history.replaceState(null, '', '/');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+
+      expect(menu).toHaveAttribute('aria-expanded', 'false');
+      expect(menuHeldFocus ? heading : focused).toHaveFocus();
+    },
+  );
+
   it('switches language while preserving the route and updating page metadata', () => {
     window.history.replaceState(null, '', '/services');
     const metaDescription = document.createElement('meta');
