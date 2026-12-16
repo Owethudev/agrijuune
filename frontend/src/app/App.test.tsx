@@ -222,7 +222,7 @@ describe('public application shell', () => {
     },
   );
 
-  it('displays the nonstop photo conveyor belt and shows the South Africa map', () => {
+  it('displays the photo gallery and shows the South Africa map', () => {
     render(<App />);
 
     const carousel = screen.getByRole('region', {
@@ -254,14 +254,40 @@ describe('public application shell', () => {
       within(carousel).queryByRole('button', { name: 'Previous' }),
     ).not.toBeInTheDocument();
     expect(
-      within(carousel).queryByRole('button', { name: /pause/i }),
-    ).not.toBeInTheDocument();
+      within(carousel).getByRole('button', { name: 'Pause photo gallery' }),
+    ).toHaveAttribute('aria-controls', 'home-gallery-track');
 
     expect(
       screen.getByRole('img', {
         name: 'Illustrative map of South Africa with Gauteng marked as the initial customer focus.',
       }),
     ).toHaveAttribute('src', '/images/south-africa-map.webp');
+  });
+
+  it('pauses and resumes the gallery without resetting it when the language changes', () => {
+    const { container } = render(<App />);
+    const track = container.querySelector('.home-gallery__conveyor-track');
+    const pause = screen.getByRole('button', { name: 'Pause photo gallery' });
+
+    expect(track).toHaveAttribute('data-paused', 'false');
+    fireEvent.click(pause);
+    expect(track).toHaveAttribute('data-paused', 'true');
+    expect(screen.getByRole('button', { name: 'Resume photo gallery' })).toBe(
+      pause,
+    );
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), {
+      target: { value: 'af' },
+    });
+    const resume = screen.getByRole('button', { name: 'Hervat fotogalery' });
+    expect(resume).toBe(pause);
+    expect(track).toHaveAttribute('data-paused', 'true');
+
+    fireEvent.click(resume);
+    expect(track).toHaveAttribute('data-paused', 'false');
+    expect(screen.getByRole('button', { name: 'Onderbreek fotogalery' })).toBe(
+      pause,
+    );
   });
 
   it('presents both divisions with honest service and availability labels', () => {

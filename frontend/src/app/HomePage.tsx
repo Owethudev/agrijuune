@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import { useState, type Ref } from 'react';
 import type { HomePageCopy, Language } from '../content/translations';
 import { GuidedDemo } from '../demo/GuidedDemo';
 import { EnquiryForm } from '../enquiry/EnquiryForm';
@@ -14,6 +14,7 @@ type HomePageProps = {
 };
 
 function HomePhotoCarousel({ copy }: { copy: HomePageCopy['gallery'] }) {
+  const [isPaused, setIsPaused] = useState(false);
   const slides = [
     {
       image: '/images/field-machinery.webp',
@@ -46,11 +47,23 @@ function HomePhotoCarousel({ copy }: { copy: HomePageCopy['gallery'] }) {
         <p className="home-eyebrow">{copy.eyebrow}</p>
         <h2 id="home-gallery-title">{copy.title}</h2>
         <p className="home-section__intro">{copy.description}</p>
+        <button
+          className="button button--secondary home-gallery__motion-toggle"
+          type="button"
+          aria-controls="home-gallery-track"
+          onClick={() => setIsPaused((paused) => !paused)}
+        >
+          {isPaused ? copy.playLabel : copy.pauseLabel}
+        </button>
       </div>
 
       <div className="home-gallery__carousel">
         <div className="home-gallery__conveyor" aria-live="off">
-          <div className="home-gallery__conveyor-track">
+          <div
+            className="home-gallery__conveyor-track"
+            id="home-gallery-track"
+            data-paused={isPaused}
+          >
             {repeatedSlides.map((slide, index) => {
               const originalIndex = index % slides.length;
 
