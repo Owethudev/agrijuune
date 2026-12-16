@@ -309,6 +309,10 @@
   padding-block: var(--space-8);
 }
 
+.home-gallery__motion-toggle {
+  margin-block-start: var(--space-2);
+}
+
 .home-gallery__carousel {
   min-width: 0;
   position: relative;
@@ -344,6 +348,10 @@
   will-change: transform;
 }
 
+.home-gallery__conveyor-track[data-paused='true'] {
+  animation-play-state: paused;
+}
+
 @keyframes home-gallery-conveyor-left {
   0% {
     transform: translate3d(0, 0, 0);
@@ -374,6 +382,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .home-gallery .home-gallery__motion-toggle,
   .home-gallery__frame[aria-hidden='true'] {
     display: none;
   }

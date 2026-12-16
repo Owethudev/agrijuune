@@ -183,17 +183,35 @@ test('keeps keyboard focus in the guided demo when finishing and restarting', as
   await expect(dashboard).toBeVisible();
 });
 
-test('the photo gallery keeps its usual conveyor when motion is allowed', async ({
+test('the photo gallery can pause in place and resume by keyboard', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
   const gallery = page.locator('.home-gallery');
   const track = gallery.locator('.home-gallery__conveyor-track');
+  const pause = gallery.getByRole('button', { name: 'Pause photo gallery' });
 
   await expect(track).toHaveCSS('animation-name', 'home-gallery-conveyor-left');
   await expect(track).toHaveCSS('animation-play-state', 'running');
-  await expect(gallery.getByRole('button')).toHaveCount(0);
+  await pause.focus();
+  await page.keyboard.press('Enter');
+
+  const resume = gallery.getByRole('button', { name: 'Resume photo gallery' });
+  await expect(resume).toBeFocused();
+  await expect(track).toHaveCSS('animation-play-state', 'paused');
+  const transforms = await track.evaluate(async (element) => {
+    const before = getComputedStyle(element).transform;
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    return [before, getComputedStyle(element).transform];
+  });
+  expect(transforms[1]).toBe(transforms[0]);
+
+  await page.keyboard.press('Space');
+  await expect(pause).toBeFocused();
+  await expect(track).toHaveCSS('animation-play-state', 'running');
 });
 
 test('reduced motion shows all three gallery photos without animation', async ({
