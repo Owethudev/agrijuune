@@ -1,5 +1,34 @@
 import { expect, test, type Page } from '@playwright/test';
 
+test('keeps the homepage copy within a narrow viewport in both languages', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto('/');
+  const home = page.locator('.home-page');
+  await expect(home.locator('h1')).toBeVisible();
+
+  async function expectNoHorizontalOverflow() {
+    await page.evaluate(() => document.fonts.ready);
+    for (const container of [page.locator('html'), home]) {
+      const size = await container.evaluate((element) => ({
+        width: element.clientWidth,
+        scrollWidth: element.scrollWidth,
+      }));
+      expect(size.scrollWidth).toBeLessThanOrEqual(size.width);
+    }
+  }
+
+  await expectNoHorizontalOverflow();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('combobox').selectOption('af');
+  await page
+    .getByRole('button', { name: 'Sluit kieslys', exact: true })
+    .click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'af-ZA');
+  await expectNoHorizontalOverflow();
+});
+
 test('recovers from an unknown route with a localized home link', async ({
   page,
 }) => {
