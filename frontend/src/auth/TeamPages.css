@@ -1,5 +1,6 @@
 .team-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding-block: var(--space-4);
 }
@@ -14,6 +15,7 @@
   color: var(--agrijuune-navy);
   font-size: var(--font-size-display);
   line-height: var(--line-height-heading);
+  overflow-wrap: anywhere;
 }
 
 .team-card .page-description {
@@ -26,6 +28,7 @@
 
 .team-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   margin-top: var(--space-4);
 }
@@ -36,6 +39,7 @@
 }
 
 .team-form input {
+  min-inline-size: 0;
   min-height: var(--control-min-height);
   padding: var(--space-1) var(--space-1-5);
   border: var(--border-width) solid var(--color-border);
@@ -48,6 +52,12 @@
 .team-form input:focus-visible {
   outline: var(--focus-ring-width) solid var(--agrijuune-red);
   outline-offset: var(--focus-ring-offset);
+}
+
+.team-card .button {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .team-form .button {
