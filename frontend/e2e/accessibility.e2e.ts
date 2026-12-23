@@ -296,3 +296,41 @@ test('keeps focus on the first demo step when Back becomes disabled', async ({
   await page.keyboard.press('Enter');
   await expect(page.getByText('Step 2 of 6', { exact: true })).toBeVisible();
 });
+
+for (const { language, startLabel, linkLabel, width } of [
+  {
+    language: 'en',
+    startLabel: 'Start demo',
+    linkLabel: 'View service info',
+    width: 1280,
+  },
+  {
+    language: 'af',
+    startLabel: 'Begin demonstrasie',
+    linkLabel: 'Bekyk diensinligting',
+    width: 390,
+  },
+]) {
+  test(`dashboard service information leads to the project section (${language})`, async ({
+    page,
+  }) => {
+    await page.goto('/#platform-demo');
+    await page
+      .getByRole('combobox', { name: 'Language' })
+      .selectOption(language);
+    await page.setViewportSize({ width, height: 844 });
+    await page.getByRole('button', { name: startLabel }).press('Enter');
+
+    const dashboard = page.getByRole('dialog');
+    await expect(dashboard).toBeVisible();
+    await dashboard.getByRole('link', { name: linkLabel }).press('Enter');
+
+    await expect(dashboard).toBeHidden();
+    await expect(page).toHaveURL(/\/#interest$/);
+    await expect(page.locator('#interest')).toBeFocused();
+    await expect(page.locator('#home-interest-title')).toBeInViewport();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/#platform-demo$/);
+    await expect(page.getByRole('progressbar')).toHaveAttribute('value', '1');
+  });
+}

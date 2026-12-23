@@ -300,7 +300,7 @@ export function DashboardPreview({
           <p>{copy.ctaText}</p>
           <div className="dashboard-preview__footer-actions">
             <a
-              href="#home-interest"
+              href="#interest"
               className="button button--primary"
               onClick={onClose}
             >
