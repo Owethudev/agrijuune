@@ -185,6 +185,87 @@ describe('team access pages', () => {
     expect(signOut).toHaveBeenCalledOnce();
   });
 
+  it('moves focus to the heading when switching between team auth forms', async () => {
+    const { service } = createService(null);
+    render(<SignInFixture service={service} onAuthenticated={vi.fn()} />);
+
+    const resetLink = await screen.findByRole('button', {
+      name: 'Need to set or reset your password?',
+    });
+    resetLink.focus();
+    fireEvent.click(resetLink);
+    expect(
+      screen.getByRole('heading', { name: 'Set or reset your team password' }),
+    ).toHaveFocus();
+
+    const back = screen.getByRole('button', {
+      name: 'Back to team sign in',
+    });
+    back.focus();
+    fireEvent.click(back);
+    expect(screen.getByRole('heading', { name: 'Team sign in' })).toHaveFocus();
+  });
+
+  it('discards the sign-in password when visiting reset but keeps the email', async () => {
+    const { service, requestPasswordReset } = createService(null);
+    render(<SignInFixture service={service} onAuthenticated={vi.fn()} />);
+
+    fireEvent.change(await screen.findByLabelText('Email address'), {
+      target: { value: 'member@example.test' },
+    });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'synthetic-password' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Need to set or reset your password?',
+      }),
+    );
+    expect(screen.getByLabelText('Email address')).toHaveValue(
+      'member@example.test',
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Back to team sign in' }),
+    );
+    expect(screen.getByLabelText('Email address')).toHaveValue(
+      'member@example.test',
+    );
+    expect(screen.getByLabelText('Password')).toHaveValue('');
+    expect(requestPasswordReset).not.toHaveBeenCalled();
+  });
+
+  it('keeps password-reset feedback in its form while the request is pending', async () => {
+    const { service, requestPasswordReset } = createService(null);
+    let finishReset: () => void = () => {};
+    requestPasswordReset.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishReset = () => resolve({ ok: true, value: null });
+        }),
+    );
+    render(<SignInFixture service={service} onAuthenticated={vi.fn()} />);
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Need to set or reset your password?',
+      }),
+    );
+    fireEvent.change(screen.getByLabelText('Email address'), {
+      target: { value: 'member@example.test' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send password link' }));
+
+    const back = screen.getByRole('button', {
+      name: 'Back to team sign in',
+    });
+    expect(back).toBeDisabled();
+    finishReset();
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'If an invited account matches that email, a password link has been sent.',
+    );
+    expect(back).toBeEnabled();
+  });
+
   it('sends a generic password reset request for the normalized email', async () => {
     const { service, requestPasswordReset } = createService(null);
 
