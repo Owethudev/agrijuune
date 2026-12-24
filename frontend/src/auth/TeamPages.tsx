@@ -1,4 +1,10 @@
-import { useEffect, useState, type FormEvent, type RefObject } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from 'react';
 import type { TeamCopy } from '../content/translations';
 import { isTeamAuthCallbackUrl } from '../routing/routes';
 import { initialTeamAuthCallback } from './team-auth-callback';
@@ -49,6 +55,22 @@ export function TeamSignInPage({
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const previousMode = useRef(mode);
+
+  useEffect(() => {
+    if (previousMode.current !== mode) {
+      previousMode.current = mode;
+      headingRef.current?.focus();
+    }
+  }, [headingRef, mode]);
+
+  function changeMode(nextMode: SignInMode) {
+    setPassword('');
+    setConfirmPassword('');
+    setFormError(null);
+    setNotice(null);
+    setMode(nextMode);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -209,11 +231,8 @@ export function TeamSignInPage({
             <button
               className="button button--secondary"
               type="button"
-              onClick={() => {
-                setMode('sign-in');
-                setFormError(null);
-                setNotice(null);
-              }}
+              disabled={submitting}
+              onClick={() => changeMode('sign-in')}
             >
               {copy.backToSignIn}
             </button>
@@ -267,12 +286,8 @@ export function TeamSignInPage({
               <button
                 className="button button--secondary"
                 type="button"
-                onClick={() => {
-                  setMode('request-password');
-                  setFormError(null);
-                  setNotice(null);
-                }}
-                disabled={state.status === 'unconfigured'}
+                onClick={() => changeMode('request-password')}
+                disabled={submitting || state.status === 'unconfigured'}
               >
                 {copy.passwordResetLink}
               </button>
@@ -325,11 +340,8 @@ export function TeamSignInPage({
               <button
                 className="button button--secondary"
                 type="button"
-                onClick={() => {
-                  setMode('request-password');
-                  setFormError(null);
-                  setNotice(null);
-                }}
+                disabled={submitting}
+                onClick={() => changeMode('request-password')}
               >
                 {copy.passwordResetLink}
               </button>
