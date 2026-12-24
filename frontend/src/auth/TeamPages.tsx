@@ -373,6 +373,7 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const busy = loading || submitting;
 
   useEffect(() => {
     let active = true;
@@ -437,6 +438,7 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
 
   async function handleAddMember(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
 
     if (!service) {
       setError(copy.addMemberError);
@@ -470,10 +472,11 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
   }
 
   async function handleRemoveMember(memberEmail: string) {
-    if (!service || !window.confirm(copy.removeMemberConfirmation)) {
+    if (busy || !service || !window.confirm(copy.removeMemberConfirmation)) {
       return;
     }
 
+    setSubmitting(true);
     setError(null);
     setNotice(null);
 
@@ -489,6 +492,8 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
       await refreshMembers();
     } catch {
       setError(copy.removeMemberError);
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -505,13 +510,14 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
           autoComplete="email"
           type="email"
           required
+          readOnly={busy}
           value={email}
           onChange={(event) => setEmail(event.currentTarget.value)}
         />
         <button
           className="button button--primary"
           type="submit"
-          disabled={submitting}
+          disabled={busy}
         >
           {copy.addMemberButton}
         </button>
@@ -543,6 +549,7 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
                 <button
                   className="button button--secondary"
                   type="button"
+                  disabled={busy}
                   onClick={() => void handleRemoveMember(member.email)}
                 >
                   {copy.removeMemberButton}
