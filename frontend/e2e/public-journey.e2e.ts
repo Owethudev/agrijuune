@@ -304,3 +304,57 @@ test('Home clears a demo link without breaking Back and Forward', async ({
   await page.goForward();
   await expect(page).toHaveURL(/\/$/);
 });
+
+for (const { language, viewport, question, linkName } of [
+  {
+    language: 'en',
+    viewport: { width: 1348, height: 926 },
+    question: 'Can I view a demonstration?',
+    linkName: 'Explore the guided demo',
+  },
+  {
+    language: 'af',
+    viewport: { width: 320, height: 844 },
+    question: 'Kan ek ’n demonstrasie sien?',
+    linkName: 'Verken die begeleide demonstrasie',
+  },
+]) {
+  test(`the FAQ demo link has a usable pointer target in ${language}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/faq');
+    if (language === 'af') {
+      await page.getByRole('button', { name: 'Menu', exact: true }).click();
+      await page.getByRole('combobox').selectOption('af');
+      await page.getByRole('button', { name: 'Sluit kieslys' }).click();
+    }
+    await page.getByText(question, { exact: true }).click();
+    const demoLink = page.getByRole('link', { name: linkName });
+    await demoLink.scrollIntoViewIfNeeded();
+    await expect(demoLink).toBeVisible();
+    const target = await demoLink.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return {
+        height: rect.height,
+        singleBox: element.getClientRects().length === 1,
+        centerHit: element.contains(
+          document.elementFromPoint(
+            rect.left + rect.width / 2,
+            rect.top + rect.height / 2,
+          ),
+        ),
+      };
+    });
+    expect(target.height).toBeGreaterThanOrEqual(44);
+    expect(target.singleBox).toBe(true);
+    expect(target.centerHit).toBe(true);
+    await demoLink.click();
+    await expect(page).toHaveURL(/\/#platform-demo$/);
+    await expect(page.locator('#platform-demo')).toBeFocused();
+    await expect(page.locator('html')).toHaveAttribute(
+      'lang',
+      `${language}-ZA`,
+    );
+  });
+}

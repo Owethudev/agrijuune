@@ -125,6 +125,14 @@
   color: var(--color-text-muted);
 }
 
+.faq-item__demo-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  color: var(--color-text-muted);
+}
+
 @media (min-width: 48rem) {
   .about-division-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
