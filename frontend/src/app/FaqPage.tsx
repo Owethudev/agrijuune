@@ -32,17 +32,16 @@ export function FaqPage({
           <details className="faq-item" key={id}>
             <summary>{question}</summary>
             <div className="faq-item__answer">
-              <p>
-                {answer}
-                {id === 'demo' && (
-                  <>
-                    {' '}
-                    <a href={`/#${platformDemoId}`} onClick={onExploreDemo}>
-                      {copy.demoLinkLabel}
-                    </a>
-                  </>
-                )}
-              </p>
+              <p>{answer}</p>
+              {id === 'demo' && (
+                <a
+                  className="faq-item__demo-link"
+                  href={`/#${platformDemoId}`}
+                  onClick={onExploreDemo}
+                >
+                  {copy.demoLinkLabel}
+                </a>
+              )}
             </div>
           </details>
         ))}
