@@ -74,6 +74,7 @@ export function TeamSignInPage({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
     setSubmitting(true);
     setFormError(null);
     setNotice(null);
@@ -92,6 +93,7 @@ export function TeamSignInPage({
 
   async function handlePasswordReset(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
 
     if (!service) {
       setFormError(copy.notConfigured);
@@ -122,6 +124,7 @@ export function TeamSignInPage({
 
   async function handlePasswordUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
 
     if (!service || state.status !== 'authenticated') {
       setFormError(copy.passwordUpdateLinkExpired);
@@ -218,8 +221,13 @@ export function TeamSignInPage({
               autoComplete="email"
               type="email"
               required
+              readOnly={submitting}
               value={email}
-              onChange={(event) => setEmail(event.currentTarget.value)}
+              onChange={(event) => {
+                setEmail(event.currentTarget.value);
+                setFormError(null);
+                setNotice(null);
+              }}
             />
             <button
               className="button button--primary"
@@ -247,6 +255,7 @@ export function TeamSignInPage({
                 type="password"
                 minLength={12}
                 required
+                readOnly={submitting}
                 value={password}
                 onChange={(event) => setPassword(event.currentTarget.value)}
               />
@@ -259,6 +268,7 @@ export function TeamSignInPage({
                 type="password"
                 minLength={12}
                 required
+                readOnly={submitting}
                 value={confirmPassword}
                 onChange={(event) =>
                   setConfirmPassword(event.currentTarget.value)
@@ -310,6 +320,7 @@ export function TeamSignInPage({
                 autoComplete="username"
                 type="email"
                 required
+                readOnly={submitting}
                 value={email}
                 onChange={(event) => setEmail(event.currentTarget.value)}
               />
@@ -320,6 +331,7 @@ export function TeamSignInPage({
                 autoComplete="current-password"
                 type="password"
                 required
+                readOnly={submitting}
                 value={password}
                 onChange={(event) => setPassword(event.currentTarget.value)}
               />

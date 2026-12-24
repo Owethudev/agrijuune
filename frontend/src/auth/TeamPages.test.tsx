@@ -266,6 +266,104 @@ describe('team access pages', () => {
     expect(back).toBeEnabled();
   });
 
+  it('locks the submitted reset email until completion and clears stale feedback on edit', async () => {
+    const { service, requestPasswordReset } = createService(null);
+    let finishReset: () => void = () => {};
+    requestPasswordReset.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishReset = () => resolve({ ok: true, value: null });
+        }),
+    );
+
+    render(<SignInFixture service={service} onAuthenticated={vi.fn()} />);
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Need to set or reset your password?',
+      }),
+    );
+    const email = screen.getByLabelText('Email address');
+    fireEvent.change(email, { target: { value: 'first@example.test' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send password link' }));
+
+    expect(email).toHaveAttribute('readonly');
+    expect(requestPasswordReset).toHaveBeenCalledWith('first@example.test');
+    finishReset();
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'If an invited account matches that email, a password link has been sent.',
+    );
+    expect(email).not.toHaveAttribute('readonly');
+
+    fireEvent.change(email, { target: { value: 'second@example.test' } });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(requestPasswordReset).toHaveBeenCalledOnce();
+  });
+
+  it('locks sign-in credentials while the submitted request is pending', async () => {
+    const { service } = createService('team');
+    let finishSignIn: () => void = () => {};
+    service.signIn = vi.fn<TeamAuthService['signIn']>(
+      () =>
+        new Promise((resolve) => {
+          finishSignIn = () => resolve({ ok: false });
+        }),
+    );
+    render(<SignInFixture service={service} onAuthenticated={vi.fn()} />);
+
+    const signIn = await screen.findByRole('button', { name: 'Sign in' });
+    await waitFor(() => expect(signIn).toBeEnabled());
+    const email = screen.getByLabelText('Email address');
+    const password = screen.getByLabelText('Password');
+    fireEvent.change(email, { target: { value: 'member@example.test' } });
+    fireEvent.change(password, { target: { value: 'synthetic-password' } });
+    fireEvent.click(signIn);
+
+    expect(email).toHaveAttribute('readonly');
+    expect(password).toHaveAttribute('readonly');
+    finishSignIn();
+    await waitFor(() => expect(signIn).toBeEnabled());
+    expect(email).not.toHaveAttribute('readonly');
+    expect(password).not.toHaveAttribute('readonly');
+  });
+
+  it('locks recovery passwords during a save and preserves them on failure', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/team/sign-in#access_token=test-token&type=recovery',
+    );
+    const { service, updatePassword } = createService('team', {
+      email: 'member@example.test',
+    });
+    let finishUpdate: () => void = () => {};
+    updatePassword.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishUpdate = () => resolve({ ok: false });
+        }),
+    );
+    render(<SignInFixture service={service} onAuthenticated={vi.fn()} />);
+
+    const password = await screen.findByLabelText('Password');
+    const confirm = screen.getByLabelText('Confirm new password');
+    fireEvent.change(password, { target: { value: 'a-new-password-12' } });
+    fireEvent.change(confirm, { target: { value: 'a-new-password-12' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save password' }));
+
+    expect(password).toHaveAttribute('readonly');
+    expect(confirm).toHaveAttribute('readonly');
+    expect(updatePassword).toHaveBeenCalledWith('a-new-password-12');
+    finishUpdate();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The password could not be saved. Request a new link and try again.',
+    );
+    expect(password).not.toHaveAttribute('readonly');
+    expect(confirm).not.toHaveAttribute('readonly');
+    expect(password).toHaveValue('a-new-password-12');
+    expect(confirm).toHaveValue('a-new-password-12');
+  });
+
   it('sends a generic password reset request for the normalized email', async () => {
     const { service, requestPasswordReset } = createService(null);
 
