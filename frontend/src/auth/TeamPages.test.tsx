@@ -487,15 +487,149 @@ describe('team access pages', () => {
     );
   });
 
+  it('waits for the initial team list before accepting membership changes', async () => {
+    const { service, addTeamMember } = createService('admin', {
+      email: 'admin@example.test',
+    });
+    let finishList: () => void = () => {};
+    service.listMembers = vi.fn<TeamAuthService['listMembers']>(
+      () =>
+        new Promise((resolve) => {
+          finishList = () => resolve({ ok: true, value: [] });
+        }),
+    );
+    render(<PortalFixture service={service} />);
+    const input = await screen.findByLabelText('Team member email');
+    const add = screen.getByRole('button', { name: 'Add team member' });
+    expect(input).toHaveAttribute('readonly');
+    expect(add).toBeDisabled();
+
+    finishList();
+    await waitFor(() => expect(add).toBeEnabled());
+    expect(input).not.toHaveAttribute('readonly');
+    expect(addTeamMember).not.toHaveBeenCalled();
+  });
+
+  it('prevents overlapping team changes during an add and its list refresh', async () => {
+    const { service, addTeamMember } = createService('admin', {
+      email: 'admin@example.test',
+    });
+    const existing = {
+      email: 'member@example.test',
+      role: 'team' as const,
+      created_at: '2026-01-01',
+    };
+    const list = vi.fn<TeamAuthService['listMembers']>();
+    list.mockResolvedValueOnce({ ok: true, value: [existing] });
+    let finishList: () => void = () => {};
+    list.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishList = () => resolve({ ok: true, value: [existing] });
+        }),
+    );
+    service.listMembers = list;
+    let finishAdd: () => void = () => {};
+    addTeamMember.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishAdd = () => resolve({ ok: true, value: null });
+        }),
+    );
+    const remove = vi.fn<TeamAuthService['removeTeamMember']>(async () => ({
+      ok: true,
+      value: null,
+    }));
+    service.removeTeamMember = remove;
+    render(<PortalFixture service={service} />);
+
+    const removeButton = await screen.findByRole('button', {
+      name: 'Remove access',
+    });
+    const input = screen.getByLabelText('Team member email');
+    const add = screen.getByRole('button', { name: 'Add team member' });
+    fireEvent.change(input, { target: { value: 'new@example.test' } });
+    fireEvent.click(add);
+
+    expect(input).toHaveAttribute('readonly');
+    expect(add).toBeDisabled();
+    expect(removeButton).toBeDisabled();
+    finishAdd();
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(removeButton).toBeDisabled();
+    expect(add).toBeDisabled();
+    finishList();
+
+    await waitFor(() => expect(add).toBeEnabled());
+    expect(removeButton).toBeEnabled();
+    expect(input).not.toHaveAttribute('readonly');
+    expect(addTeamMember).toHaveBeenCalledOnce();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('blocks other team changes during removal and restores the controls after failure', async () => {
+    const { service, addTeamMember } = createService('admin', {
+      email: 'admin@example.test',
+    });
+    const members = ['first@example.test', 'second@example.test'].map(
+      (email) => ({ email, role: 'team' as const, created_at: '2026-01-01' }),
+    );
+    service.listMembers = vi.fn<TeamAuthService['listMembers']>(async () => ({
+      ok: true,
+      value: members,
+    }));
+    let finishRemove: () => void = () => {};
+    const remove = vi.fn<TeamAuthService['removeTeamMember']>(
+      () =>
+        new Promise((resolve) => {
+          finishRemove = () => resolve({ ok: false });
+        }),
+    );
+    service.removeTeamMember = remove;
+    const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      render(<PortalFixture service={service} />);
+      const [first, second] = await screen.findAllByRole('button', {
+        name: 'Remove access',
+      });
+      const input = screen.getByLabelText('Team member email');
+      const add = screen.getByRole('button', { name: 'Add team member' });
+      fireEvent.change(input, { target: { value: 'new@example.test' } });
+      fireEvent.click(first);
+
+      expect(first).toBeDisabled();
+      expect(second).toBeDisabled();
+      expect(add).toBeDisabled();
+      expect(input).toHaveAttribute('readonly');
+      expect(remove).toHaveBeenCalledWith('first@example.test');
+      finishRemove();
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Team access could not be removed. Try again.',
+      );
+      expect(first).toBeEnabled();
+      expect(second).toBeEnabled();
+      expect(add).toBeEnabled();
+      expect(input).not.toHaveAttribute('readonly');
+      expect(input).toHaveValue('new@example.test');
+      expect(remove).toHaveBeenCalledOnce();
+      expect(addTeamMember).not.toHaveBeenCalled();
+    } finally {
+      confirmation.mockRestore();
+    }
+  });
+
   it('allows admins to add team members while team members cannot manage access', async () => {
     const admin = createService('admin', { email: 'admin@example.test' });
 
     render(<PortalFixture service={admin.service} />);
 
-    fireEvent.change(await screen.findByLabelText('Team member email'), {
+    const input = await screen.findByLabelText('Team member email');
+    const add = screen.getByRole('button', { name: 'Add team member' });
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.change(input, {
       target: { value: 'new-member@example.test' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Add team member' }));
+    fireEvent.click(add);
 
     await waitFor(() =>
       expect(admin.addTeamMember).toHaveBeenCalledWith(
