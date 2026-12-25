@@ -392,6 +392,9 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
   const [notice, setNotice] = useState<'addMemberSuccess' | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const busy = loading || submitting;
+  const listUnavailable = error === 'loadMembersError';
+  const changesLocked = busy || listUnavailable;
+  const membersHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -454,9 +457,21 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
     }
   }
 
+  async function handleRetryMembers() {
+    if (busy || !listUnavailable) return;
+
+    membersHeading.current?.focus();
+    setSubmitting(true);
+    try {
+      await refreshMembers();
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleAddMember(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (changesLocked) return;
 
     if (!service) {
       setError('addMemberError');
@@ -488,7 +503,11 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
   }
 
   async function handleRemoveMember(memberEmail: string) {
-    if (busy || !service || !window.confirm(copy.removeMemberConfirmation)) {
+    if (
+      changesLocked ||
+      !service ||
+      !window.confirm(copy.removeMemberConfirmation)
+    ) {
       return;
     }
 
@@ -515,7 +534,9 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
 
   return (
     <section className="team-members" aria-labelledby="team-members-heading">
-      <h2 id="team-members-heading">{copy.membersTitle}</h2>
+      <h2 id="team-members-heading" ref={membersHeading} tabIndex={-1}>
+        {copy.membersTitle}
+      </h2>
       <p>{copy.membersDescription}</p>
       <p className="team-invitation-note">{copy.invitationInstructions}</p>
 
@@ -526,14 +547,14 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
           autoComplete="email"
           type="email"
           required
-          readOnly={busy}
+          readOnly={changesLocked}
           value={email}
           onChange={(event) => setEmail(event.currentTarget.value)}
         />
         <button
           className="button button--primary"
           type="submit"
-          disabled={busy}
+          disabled={changesLocked}
         >
           {copy.addMemberButton}
         </button>
@@ -543,6 +564,17 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
         <p role="alert" className="team-message team-message--error">
           {copy[error]}
         </p>
+      )}
+      {listUnavailable && (
+        <button
+          className="button button--secondary"
+          type="button"
+          disabled={busy}
+          aria-busy={submitting}
+          onClick={() => void handleRetryMembers()}
+        >
+          {submitting ? copy.checkingSession : copy.retryMembersButton}
+        </button>
       )}
       {notice && (
         <p role="status" className="team-message">
@@ -565,7 +597,7 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
                 <button
                   className="button button--secondary"
                   type="button"
-                  disabled={busy}
+                  disabled={changesLocked}
                   onClick={() => void handleRemoveMember(member.email)}
                 >
                   {copy.removeMemberButton}
