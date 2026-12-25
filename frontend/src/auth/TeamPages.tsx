@@ -511,6 +511,8 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
       return;
     }
 
+    // The removal control may disappear when the refreshed list arrives.
+    membersHeading.current?.focus();
     setSubmitting(true);
     setError(null);
     setNotice(null);

@@ -626,6 +626,67 @@ describe('team access pages', () => {
     }
   });
 
+  it('keeps keyboard focus in team access when a removed member disappears', async () => {
+    const { service } = createService('admin', { email: 'admin@example.test' });
+    const member = {
+      email: 'member@example.test',
+      role: 'team' as const,
+      created_at: '2026-01-01',
+    };
+    const list = vi.mocked(service.listMembers);
+    list.mockResolvedValueOnce({ ok: true, value: [member] });
+    list.mockResolvedValueOnce({ ok: true, value: [] });
+    const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      render(<PortalFixture service={service} />);
+      const remove = await screen.findByRole('button', {
+        name: 'Remove access',
+      });
+      remove.focus();
+      fireEvent.click(remove);
+      await waitFor(() => expect(remove).not.toBeInTheDocument());
+      expect(
+        screen.getByRole('heading', { name: 'Team access' }),
+      ).toHaveFocus();
+      expect(
+        screen.getByRole('button', { name: 'Add team member' }),
+      ).toBeEnabled();
+      expect(list).toHaveBeenCalledTimes(2);
+    } finally {
+      confirmation.mockRestore();
+    }
+  });
+
+  it('does not move focus or change team access when cancelling a removal', async () => {
+    const { service } = createService('admin', { email: 'admin@example.test' });
+    vi.mocked(service.listMembers).mockResolvedValue({
+      ok: true,
+      value: [
+        {
+          email: 'member@example.test',
+          role: 'team',
+          created_at: '2026-01-01',
+        },
+      ],
+    });
+    const removeMember = vi.spyOn(service, 'removeTeamMember');
+    const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      render(<PortalFixture service={service} language="af" />);
+      const remove = await screen.findByRole('button', {
+        name: 'Verwyder toegang',
+      });
+      remove.focus();
+      fireEvent.click(remove);
+      expect(remove).toHaveFocus();
+      expect(remove).toBeEnabled();
+      expect(removeMember).not.toHaveBeenCalled();
+      expect(service.listMembers).toHaveBeenCalledOnce();
+    } finally {
+      confirmation.mockRestore();
+    }
+  });
+
   it('allows admins to add team members while team members cannot manage access', async () => {
     const admin = createService('admin', { email: 'admin@example.test' });
 
