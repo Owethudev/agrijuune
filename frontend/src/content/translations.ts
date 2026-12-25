@@ -51,6 +51,7 @@ export type TeamCopy = {
   signInTitle: string;
   signOutButton: string;
   signingIn: string;
+  signingOut: string;
   checkingSession: string;
   signOutError: string;
   teamRole: string;
@@ -445,6 +446,7 @@ export const translations: Record<Language, LanguageContent> = {
       signInTitle: 'Team sign in',
       signOutButton: 'Sign out',
       signingIn: 'Signing in…',
+      signingOut: 'Signing out…',
       checkingSession: 'Checking team access…',
       signOutError: 'You could not be signed out. Please try again.',
       teamRole: 'Team member',
@@ -1001,6 +1003,7 @@ export const translations: Record<Language, LanguageContent> = {
       signInTitle: 'Spanaanmelding',
       signOutButton: 'Meld af',
       signingIn: 'Meld aan…',
+      signingOut: 'Meld af…',
       checkingSession: 'Kontroleer spantoegang…',
       signOutError: 'Jy kon nie afmeld nie. Probeer asseblief weer.',
       teamRole: 'Spanlid',

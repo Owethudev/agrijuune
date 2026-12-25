@@ -157,6 +157,111 @@ describe('team access pages', () => {
     },
   );
 
+  it.each(['en', 'af'] as const)(
+    'allows a fresh sign-out attempt after a failed portal sign-out (%s)',
+    async (language) => {
+      const { service, signOut } = createService('admin', {
+        email: 'admin@example.test',
+      });
+      signOut.mockResolvedValueOnce({ ok: false });
+      const onSignIn = vi.fn();
+      const copy = translations[language].team;
+
+      render(
+        <PortalFixture
+          service={service}
+          language={language}
+          onSignIn={onSignIn}
+        />,
+      );
+
+      const button = await screen.findByRole('button', {
+        name: copy.signOutButton,
+      });
+      button.focus();
+      fireEvent.click(button);
+
+      expect(await screen.findByText(copy.signOutError)).toBeVisible();
+      expect(screen.queryByText(copy.membersTitle)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: copy.addMemberButton }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { name: copy.portalTitle }),
+      ).toHaveFocus();
+      fireEvent.click(screen.getByRole('button', { name: copy.signOutButton }));
+      const signInButton = await screen.findByRole('button', {
+        name: copy.signInButton,
+      });
+      expect(signOut).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText(copy.signOutError)).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { name: copy.portalTitle }),
+      ).toHaveFocus();
+      fireEvent.click(signInButton);
+      expect(onSignIn).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(['en', 'af'] as const)(
+    'locks the portal sign-out action while awaiting confirmation (%s)',
+    async (language) => {
+      const { service, signOut } = createService('team', {
+        email: 'member@example.test',
+      });
+      let finish!: (
+        result: Awaited<ReturnType<TeamAuthService['signOut']>>,
+      ) => void;
+      const pending = new Promise<
+        Awaited<ReturnType<TeamAuthService['signOut']>>
+      >((resolve) => {
+        finish = resolve;
+      });
+      signOut.mockReturnValueOnce(pending);
+      const copy = translations[language].team;
+      render(<PortalFixture service={service} language={language} />);
+
+      const button = await screen.findByRole('button', {
+        name: copy.signOutButton,
+      });
+      fireEvent.click(button);
+      expect(button).toBeDisabled();
+      expect(button).toHaveTextContent(copy.signingOut);
+      fireEvent.click(button);
+      expect(signOut).toHaveBeenCalledOnce();
+      finish({ ok: false });
+      expect(await screen.findByText(copy.signOutError)).toBeVisible();
+      expect(
+        screen.getByRole('button', { name: copy.signOutButton }),
+      ).toBeEnabled();
+    },
+  );
+
+  it.each(['en', 'af'] as const)(
+    'allows safe sign-out retry when an existing session has no team access (%s)',
+    async (language) => {
+      const { service, signOut } = createService(null, {
+        email: 'visitor@example.test',
+      });
+      signOut.mockRejectedValueOnce(new Error('network unavailable'));
+      const copy = translations[language].team;
+      render(<PortalFixture service={service} language={language} />);
+
+      expect(await screen.findByText(copy.signOutError)).toBeVisible();
+      expect(service.listMembers).not.toHaveBeenCalled();
+      expect(screen.queryByText(copy.membersTitle)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: copy.signInButton }),
+      ).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: copy.signOutButton }));
+      expect(
+        await screen.findByRole('button', { name: copy.signInButton }),
+      ).toBeVisible();
+      expect(signOut).toHaveBeenCalledTimes(2);
+      expect(service.listMembers).not.toHaveBeenCalled();
+    },
+  );
+
   it('signs in a member with a team role and opens the portal', async () => {
     const { service } = createService('team');
     const onAuthenticated = vi.fn();
