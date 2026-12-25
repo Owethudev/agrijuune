@@ -96,9 +96,11 @@ function SignInFixture({
 function PortalFixture({
   service,
   language = 'en',
+  onSignIn = () => {},
 }: {
   service: TeamAuthService;
   language?: Language;
+  onSignIn?: () => void;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -107,7 +109,7 @@ function PortalFixture({
       <TeamPortalPage
         copy={translations[language].team}
         headingRef={headingRef}
-        onSignIn={() => {}}
+        onSignIn={onSignIn}
       />
     </TeamAuthProvider>
   );
@@ -123,6 +125,38 @@ afterEach(() => {
 });
 
 describe('team access pages', () => {
+  it.each(['en', 'af'] as const)(
+    'provides a sign-in recovery path when team access cannot be verified (%s)',
+    async (language) => {
+      const { service, signOut } = createService('admin', {
+        email: 'admin@example.test',
+      });
+      service.getRole = vi.fn<TeamAuthService['getRole']>(async () => ({
+        ok: false,
+      }));
+      const onSignIn = vi.fn();
+      const copy = translations[language].team;
+
+      render(
+        <PortalFixture
+          service={service}
+          language={language}
+          onSignIn={onSignIn}
+        />,
+      );
+
+      expect(await screen.findByText(copy.accessCheckError)).toBeVisible();
+      expect(screen.queryByText(copy.membersTitle)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: copy.addMemberButton }),
+      ).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: copy.signInButton }));
+      expect(onSignIn).toHaveBeenCalledOnce();
+      expect(service.listMembers).not.toHaveBeenCalled();
+      expect(signOut).not.toHaveBeenCalled();
+    },
+  );
+
   it('signs in a member with a team role and opens the portal', async () => {
     const { service } = createService('team');
     const onAuthenticated = vi.fn();
@@ -500,11 +534,13 @@ describe('team access pages', () => {
       email: 'admin@example.test',
     });
     let finishList: () => void = () => {};
+    const listResult = new Promise<
+      Awaited<ReturnType<TeamAuthService['listMembers']>>
+    >((resolve) => {
+      finishList = () => resolve({ ok: true, value: [] });
+    });
     service.listMembers = vi.fn<TeamAuthService['listMembers']>(
-      () =>
-        new Promise((resolve) => {
-          finishList = () => resolve({ ok: true, value: [] });
-        }),
+      () => listResult,
     );
     render(<PortalFixture service={service} />);
     const input = await screen.findByLabelText('Team member email');

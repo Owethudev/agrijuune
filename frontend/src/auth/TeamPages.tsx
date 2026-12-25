@@ -642,7 +642,8 @@ export function TeamPortalPage({
             {message}
           </p>
           {(state.status === 'signed-out' ||
-            state.status === 'unconfigured') && (
+            state.status === 'unconfigured' ||
+            (state.status === 'error' && state.message === 'access-check')) && (
             <button
               className="button button--primary"
               type="button"
