@@ -19,6 +19,20 @@ type TeamPageProps = {
 };
 
 type SignInMode = 'sign-in' | 'request-password' | 'set-password';
+type SignInError =
+  | 'authError'
+  | 'notConfigured'
+  | 'passwordMinimumLength'
+  | 'passwordMismatch'
+  | 'passwordResetRequestError'
+  | 'passwordUpdateError'
+  | 'passwordUpdateLinkExpired';
+type SignInNotice = 'passwordResetRequestSuccess' | 'passwordUpdateSuccess';
+type MemberError =
+  | 'loadMembersError'
+  | 'addMemberError'
+  | 'memberExistsError'
+  | 'removeMemberError';
 
 function getInitialSignInMode(): SignInMode {
   return initialTeamAuthCallback || isTeamAuthCallbackUrl(window.location)
@@ -53,8 +67,8 @@ export function TeamSignInPage({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [formError, setFormError] = useState<SignInError | null>(null);
+  const [notice, setNotice] = useState<SignInNotice | null>(null);
   const previousMode = useRef(mode);
 
   useEffect(() => {
@@ -85,7 +99,7 @@ export function TeamSignInPage({
         onAuthenticated();
       }
     } catch {
-      setFormError(copy.authError);
+      setFormError('authError');
     } finally {
       setSubmitting(false);
     }
@@ -96,7 +110,7 @@ export function TeamSignInPage({
     if (submitting) return;
 
     if (!service) {
-      setFormError(copy.notConfigured);
+      setFormError('notConfigured');
       return;
     }
 
@@ -110,13 +124,13 @@ export function TeamSignInPage({
       );
 
       if (!result.ok) {
-        setFormError(copy.passwordResetRequestError);
+        setFormError('passwordResetRequestError');
         return;
       }
 
-      setNotice(copy.passwordResetRequestSuccess);
+      setNotice('passwordResetRequestSuccess');
     } catch {
-      setFormError(copy.passwordResetRequestError);
+      setFormError('passwordResetRequestError');
     } finally {
       setSubmitting(false);
     }
@@ -127,17 +141,17 @@ export function TeamSignInPage({
     if (submitting) return;
 
     if (!service || state.status !== 'authenticated') {
-      setFormError(copy.passwordUpdateLinkExpired);
+      setFormError('passwordUpdateLinkExpired');
       return;
     }
 
     if (password.length < 12) {
-      setFormError(copy.passwordMinimumLength);
+      setFormError('passwordMinimumLength');
       return;
     }
 
     if (password !== confirmPassword) {
-      setFormError(copy.passwordMismatch);
+      setFormError('passwordMismatch');
       return;
     }
 
@@ -149,16 +163,16 @@ export function TeamSignInPage({
       const result = await service.updatePassword(password);
 
       if (!result.ok) {
-        setFormError(copy.passwordUpdateError);
+        setFormError('passwordUpdateError');
         return;
       }
 
       setPassword('');
       setConfirmPassword('');
       setMode('sign-in');
-      setNotice(copy.passwordUpdateSuccess);
+      setNotice('passwordUpdateSuccess');
     } catch {
-      setFormError(copy.passwordUpdateError);
+      setFormError('passwordUpdateError');
     } finally {
       setSubmitting(false);
     }
@@ -172,7 +186,11 @@ export function TeamSignInPage({
           ? getAuthError(copy, state.message)
           : null
         : null;
-  const error = formError ?? (mode !== 'set-password' ? authError : null);
+  const error = formError
+    ? copy[formError]
+    : mode !== 'set-password'
+      ? authError
+      : null;
   const title =
     mode === 'request-password'
       ? copy.passwordResetTitle
@@ -209,7 +227,7 @@ export function TeamSignInPage({
 
         {notice && (
           <p role="status" className="team-message">
-            {notice}
+            {copy[notice]}
           </p>
         )}
 
@@ -370,8 +388,8 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<MemberError | null>(null);
+  const [notice, setNotice] = useState<'addMemberSuccess' | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const busy = loading || submitting;
 
@@ -381,7 +399,7 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
     async function loadMembers() {
       if (!service) {
         setLoading(false);
-        setError(copy.loadMembersError);
+        setError('loadMembersError');
         return;
       }
 
@@ -396,11 +414,11 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
           setMembers(result.value);
           setError(null);
         } else {
-          setError(copy.loadMembersError);
+          setError('loadMembersError');
         }
       } catch {
         if (active) {
-          setError(copy.loadMembersError);
+          setError('loadMembersError');
         }
       } finally {
         if (active) {
@@ -414,11 +432,11 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
     return () => {
       active = false;
     };
-  }, [copy.loadMembersError, service]);
+  }, [service]);
 
   async function refreshMembers() {
     if (!service) {
-      setError(copy.loadMembersError);
+      setError('loadMembersError');
       return;
     }
 
@@ -429,10 +447,10 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
         setMembers(result.value);
         setError(null);
       } else {
-        setError(copy.loadMembersError);
+        setError('loadMembersError');
       }
     } catch {
-      setError(copy.loadMembersError);
+      setError('loadMembersError');
     }
   }
 
@@ -441,7 +459,7 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
     if (busy) return;
 
     if (!service) {
-      setError(copy.addMemberError);
+      setError('addMemberError');
       return;
     }
 
@@ -454,18 +472,16 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
 
       if (!result.ok) {
         setError(
-          result.code === '23505'
-            ? copy.memberExistsError
-            : copy.addMemberError,
+          result.code === '23505' ? 'memberExistsError' : 'addMemberError',
         );
         return;
       }
 
       setEmail('');
-      setNotice(copy.addMemberSuccess);
+      setNotice('addMemberSuccess');
       await refreshMembers();
     } catch {
-      setError(copy.addMemberError);
+      setError('addMemberError');
     } finally {
       setSubmitting(false);
     }
@@ -484,14 +500,14 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
       const result = await service.removeTeamMember(memberEmail);
 
       if (!result.ok) {
-        setError(copy.removeMemberError);
+        setError('removeMemberError');
         return;
       }
 
       setNotice(null);
       await refreshMembers();
     } catch {
-      setError(copy.removeMemberError);
+      setError('removeMemberError');
     } finally {
       setSubmitting(false);
     }
@@ -525,12 +541,12 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
 
       {error && (
         <p role="alert" className="team-message team-message--error">
-          {error}
+          {copy[error]}
         </p>
       )}
       {notice && (
         <p role="status" className="team-message">
-          {notice}
+          {copy[notice]}
         </p>
       )}
       {loading ? (

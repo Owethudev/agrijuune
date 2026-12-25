@@ -10,7 +10,7 @@ import {
 import '@testing-library/jest-dom/vitest';
 import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { translations } from '../content/translations';
+import { translations, type Language } from '../content/translations';
 import {
   TeamAuthProvider,
   type TeamAuthService,
@@ -74,16 +74,18 @@ function createService(
 function SignInFixture({
   service,
   onAuthenticated,
+  language = 'en',
 }: {
   service: TeamAuthService;
   onAuthenticated: () => void;
+  language?: Language;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   return (
     <TeamAuthProvider service={service}>
       <TeamSignInPage
-        copy={translations.en.team}
+        copy={translations[language].team}
         headingRef={headingRef}
         onAuthenticated={onAuthenticated}
       />
@@ -91,13 +93,19 @@ function SignInFixture({
   );
 }
 
-function PortalFixture({ service }: { service: TeamAuthService }) {
+function PortalFixture({
+  service,
+  language = 'en',
+}: {
+  service: TeamAuthService;
+  language?: Language;
+}) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   return (
     <TeamAuthProvider service={service}>
       <TeamPortalPage
-        copy={translations.en.team}
+        copy={translations[language].team}
         headingRef={headingRef}
         onSignIn={() => {}}
       />
@@ -646,5 +654,117 @@ describe('team access pages', () => {
     expect(
       screen.queryByRole('heading', { name: 'Team access' }),
     ).not.toBeInTheDocument();
+  });
+  it('translates password reset feedback even when the language changes during the request', async () => {
+    const { service, requestPasswordReset } = createService(null);
+    const onAuthenticated = vi.fn();
+    let finishReset: () => void = () => {};
+    requestPasswordReset.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishReset = () => resolve({ ok: true, value: null });
+        }),
+    );
+    const { rerender } = render(
+      <SignInFixture service={service} onAuthenticated={onAuthenticated} />,
+    );
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: translations.en.team.passwordResetLink,
+      }),
+    );
+    fireEvent.change(screen.getByLabelText(translations.en.team.emailLabel), {
+      target: { value: 'member@example.test' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: translations.en.team.passwordResetSend,
+      }),
+    );
+    rerender(
+      <SignInFixture
+        service={service}
+        onAuthenticated={onAuthenticated}
+        language="af"
+      />,
+    );
+    expect(
+      screen.getByLabelText(translations.af.team.emailLabel),
+    ).toHaveAttribute('readonly');
+    finishReset();
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      translations.af.team.passwordResetRequestSuccess,
+    );
+    rerender(
+      <SignInFixture service={service} onAuthenticated={onAuthenticated} />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      translations.en.team.passwordResetRequestSuccess,
+    );
+    expect(requestPasswordReset).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a pending member add in the chosen language without starting an extra list request', async () => {
+    const { service, addTeamMember } = createService('admin', {
+      email: 'admin@example.test',
+    });
+    const list = vi.mocked(service.listMembers);
+    let finishAdd: () => void = () => {};
+    addTeamMember.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishAdd = () => resolve({ ok: true, value: null });
+        }),
+    );
+    const { rerender } = render(<PortalFixture service={service} />);
+    const add = await screen.findByRole('button', {
+      name: translations.en.team.addMemberButton,
+    });
+    await waitFor(() => expect(add).toBeEnabled());
+    expect(list).toHaveBeenCalledOnce();
+    fireEvent.change(
+      screen.getByLabelText(translations.en.team.memberEmailLabel),
+      { target: { value: 'new@example.test' } },
+    );
+    fireEvent.click(add);
+    rerender(<PortalFixture service={service} language="af" />);
+    expect(
+      screen.getByRole('button', {
+        name: translations.af.team.addMemberButton,
+      }),
+    ).toBeDisabled();
+    finishAdd();
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      translations.af.team.addMemberSuccess,
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', {
+          name: translations.af.team.addMemberButton,
+        }),
+      ).toBeEnabled(),
+    );
+    expect(list).toHaveBeenCalledTimes(2);
+    rerender(<PortalFixture service={service} />);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      translations.en.team.addMemberSuccess,
+    );
+    expect(addTeamMember).toHaveBeenCalledOnce();
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('translates an existing load error without refetching the team list on language change', async () => {
+    const { service } = createService('admin', { email: 'admin@example.test' });
+    const list = vi.mocked(service.listMembers);
+    list.mockResolvedValue({ ok: false });
+    const { rerender } = render(<PortalFixture service={service} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      translations.en.team.loadMembersError,
+    );
+    rerender(<PortalFixture service={service} language="af" />);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      translations.af.team.loadMembersError,
+    );
+    expect(list).toHaveBeenCalledOnce();
   });
 });
