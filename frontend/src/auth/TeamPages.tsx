@@ -619,6 +619,43 @@ export function TeamPortalPage({
   onSignIn,
 }: Omit<TeamPageProps, 'onAuthenticated'> & { onSignIn: () => void }) {
   const { signOut, state } = useTeamAuth();
+  const [signingOut, setSigningOut] = useState(false);
+  const signOutInFlight = useRef(false);
+  const restoreSignOutFocus = useRef(false);
+
+  useEffect(() => {
+    if (!signingOut && restoreSignOutFocus.current) {
+      restoreSignOutFocus.current = false;
+      headingRef.current?.focus();
+    }
+  }, [headingRef, signingOut]);
+
+  async function handleSignOut() {
+    if (signOutInFlight.current) return;
+
+    signOutInFlight.current = true;
+    restoreSignOutFocus.current = true;
+    headingRef.current?.focus();
+    setSigningOut(true);
+
+    try {
+      await signOut();
+    } finally {
+      signOutInFlight.current = false;
+      setSigningOut(false);
+    }
+  }
+
+  const signOutButton = (
+    <button
+      className="button button--secondary team-sign-out"
+      type="button"
+      disabled={signingOut}
+      onClick={() => void handleSignOut()}
+    >
+      {signingOut ? copy.signingOut : copy.signOutButton}
+    </button>
+  );
 
   if (state.status !== 'authenticated') {
     const message =
@@ -652,6 +689,9 @@ export function TeamPortalPage({
               {copy.signInButton}
             </button>
           )}
+          {state.status === 'error' &&
+            state.message === 'sign-out' &&
+            signOutButton}
         </div>
       </section>
     );
@@ -672,13 +712,7 @@ export function TeamPortalPage({
         ) : (
           <p className="team-message">{copy.teamRole}</p>
         )}
-        <button
-          className="button button--secondary team-sign-out"
-          type="button"
-          onClick={() => void signOut()}
-        >
-          {copy.signOutButton}
-        </button>
+        {signOutButton}
       </div>
     </section>
   );
