@@ -34,6 +34,7 @@ export type TeamCopy = {
   emailLabel: string;
   invitationInstructions: string;
   loadMembersError: string;
+  retryMembersButton: string;
   memberEmailLabel: string;
   memberExistsError: string;
   membersDescription: string;
@@ -422,7 +423,8 @@ export const translations: Record<Language, LanguageContent> = {
       emailLabel: 'Email address',
       invitationInstructions:
         'Add a team email here, then invite that same address from Supabase Auth. Only invited accounts with a matching role can sign in.',
-      loadMembersError: 'Team access could not be loaded. Try again later.',
+      loadMembersError: 'Team access could not be loaded. Try again.',
+      retryMembersButton: 'Try again',
       memberEmailLabel: 'Team member email',
       memberExistsError: 'That email already has team access.',
       membersDescription:
@@ -976,8 +978,8 @@ export const translations: Record<Language, LanguageContent> = {
       emailLabel: 'E-posadres',
       invitationInstructions:
         'Voeg eers ’n span-e-posadres hier by en nooi dan dieselfde adres via Supabase Auth. Slegs genooide rekeninge met ’n ooreenstemmende rol kan aanmeld.',
-      loadMembersError:
-        'Spantoegang kon nie gelaai word nie. Probeer later weer.',
+      loadMembersError: 'Spantoegang kon nie gelaai word nie. Probeer weer.',
+      retryMembersButton: 'Probeer weer',
       memberEmailLabel: 'Spanlid se e-posadres',
       memberExistsError: 'Daardie e-posadres het reeds spantoegang.',
       membersDescription:

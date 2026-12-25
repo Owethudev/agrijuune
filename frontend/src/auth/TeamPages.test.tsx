@@ -767,4 +767,105 @@ describe('team access pages', () => {
     );
     expect(list).toHaveBeenCalledOnce();
   });
+  it('offers a focused bilingual retry after initial member-list failure', async () => {
+    const { service, addTeamMember } = createService('admin', {
+      email: 'admin@example.test',
+    });
+    const list = vi.mocked(service.listMembers);
+    list.mockResolvedValueOnce({ ok: false });
+    let finishList: () => void = () => {};
+    list.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishList = () =>
+            resolve({
+              ok: true,
+              value: [
+                {
+                  email: 'member@example.test',
+                  role: 'team',
+                  created_at: '2026-01-01',
+                },
+              ],
+            });
+        }),
+    );
+    const { rerender } = render(<PortalFixture service={service} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      translations.en.team.loadMembersError,
+    );
+    expect(
+      screen.getByRole('button', { name: 'Add team member' }),
+    ).toBeDisabled();
+    rerender(<PortalFixture service={service} language="af" />);
+    const retry = screen.getByRole('button', { name: 'Probeer weer' });
+    fireEvent.click(retry);
+    expect(retry).toBeDisabled();
+    expect(
+      screen.getByRole('heading', { name: translations.af.team.membersTitle }),
+    ).toHaveFocus();
+    expect(list).toHaveBeenCalledTimes(2);
+    finishList();
+    expect(await screen.findByText('member@example.test')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Probeer weer' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {
+        name: translations.af.team.addMemberButton,
+      }),
+    ).toBeEnabled();
+    expect(addTeamMember).not.toHaveBeenCalled();
+  });
+
+  it('retains stale rows and add confirmation while retrying a failed post-add list refresh', async () => {
+    const { service, addTeamMember } = createService('admin', {
+      email: 'admin@example.test',
+    });
+    const member = {
+      email: 'existing@example.test',
+      role: 'team' as const,
+      created_at: '2026-01-01',
+    };
+    const list = vi.mocked(service.listMembers);
+    list.mockResolvedValueOnce({ ok: true, value: [member] });
+    list.mockResolvedValueOnce({ ok: false });
+    list.mockRejectedValueOnce(new Error('synthetic network failure'));
+    list.mockResolvedValueOnce({
+      ok: true,
+      value: [member, { ...member, email: 'new@example.test' }],
+    });
+    render(<PortalFixture service={service} />);
+    const remove = await screen.findByRole('button', { name: 'Remove access' });
+    const add = screen.getByRole('button', { name: 'Add team member' });
+    const input = screen.getByLabelText('Team member email');
+    fireEvent.change(input, { target: { value: 'new@example.test' } });
+    fireEvent.click(add);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      translations.en.team.loadMembersError,
+    );
+    expect(screen.getByText('existing@example.test')).toBeInTheDocument();
+    expect(remove).toBeDisabled();
+    expect(add).toBeDisabled();
+    expect(input).toHaveAttribute('readonly');
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    fireEvent.click(retry);
+    await waitFor(() => expect(retry).toBeEnabled());
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      translations.en.team.loadMembersError,
+    );
+    expect(screen.getByText('existing@example.test')).toBeInTheDocument();
+    expect(remove).toBeDisabled();
+    fireEvent.click(retry);
+    expect(await screen.findByText('new@example.test')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(remove).toBeEnabled();
+    expect(add).toBeEnabled();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      translations.en.team.addMemberSuccess,
+    );
+    expect(addTeamMember).toHaveBeenCalledOnce();
+    expect(list).toHaveBeenCalledTimes(4);
+  });
 });
