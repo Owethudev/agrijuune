@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -623,12 +624,12 @@ export function TeamPortalPage({
   const signOutInFlight = useRef(false);
   const restoreSignOutFocus = useRef(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!signingOut && restoreSignOutFocus.current) {
       restoreSignOutFocus.current = false;
       headingRef.current?.focus();
     }
-  }, [headingRef, signingOut]);
+  }, [headingRef, signingOut, state.status]);
 
   async function handleSignOut() {
     if (signOutInFlight.current) return;
