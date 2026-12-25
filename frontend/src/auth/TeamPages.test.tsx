@@ -332,6 +332,68 @@ describe('team access pages', () => {
     expect(signOut).toHaveBeenCalledOnce();
   });
 
+  it.each(['en', 'af'] as const)(
+    'recovers a failed logout on the sign-in page without resubmitting credentials (%s)',
+    async (language) => {
+      const { service, signOut } = createService(null, {
+        email: 'visitor@example.test',
+      });
+      signOut.mockResolvedValueOnce({ ok: false });
+      let finish!: (
+        result: Awaited<ReturnType<TeamAuthService['signOut']>>,
+      ) => void;
+      signOut.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      service.signIn = vi.fn(service.signIn);
+      const onAuthenticated = vi.fn();
+      const copy = translations[language].team;
+
+      render(
+        <SignInFixture
+          service={service}
+          onAuthenticated={onAuthenticated}
+          language={language}
+        />,
+      );
+
+      expect(await screen.findByText(copy.signOutError)).toBeVisible();
+      const retry = screen.getByRole('button', { name: copy.signOutButton });
+      const signIn = screen.getByRole('button', { name: copy.signInButton });
+      const reset = screen.getByRole('button', {
+        name: copy.passwordResetLink,
+      });
+      retry.focus();
+      fireEvent.click(retry);
+      expect(retry).toBeDisabled();
+      expect(retry).toHaveTextContent(copy.signingOut);
+      expect(signIn).toBeDisabled();
+      expect(reset).toBeDisabled();
+      fireEvent.click(retry);
+      fireEvent.submit(signIn.closest('form')!);
+      expect(signOut).toHaveBeenCalledTimes(2);
+      expect(service.signIn).not.toHaveBeenCalled();
+      finish({ ok: false });
+      await waitFor(() => expect(retry).toBeEnabled());
+      expect(screen.getByRole('alert')).toHaveTextContent(copy.signOutError);
+      fireEvent.click(retry);
+      await waitFor(() => expect(retry).not.toBeInTheDocument());
+      expect(screen.queryByText(copy.signOutError)).not.toBeInTheDocument();
+      expect(signIn).toBeEnabled();
+      expect(reset).toBeEnabled();
+      expect(
+        screen.getByRole('heading', { name: copy.signInTitle }),
+      ).toHaveFocus();
+      expect(signOut).toHaveBeenCalledTimes(3);
+      expect(onAuthenticated).not.toHaveBeenCalled();
+      expect(service.signIn).not.toHaveBeenCalled();
+      expect(service.listMembers).not.toHaveBeenCalled();
+    },
+  );
+
   it('moves focus to the heading when switching between team auth forms', async () => {
     const { service } = createService(null);
     render(<SignInFixture service={service} onAuthenticated={vi.fn()} />);
