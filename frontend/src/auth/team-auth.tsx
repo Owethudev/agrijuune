@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   createClient,
   type Session,
@@ -218,6 +218,9 @@ export function TeamAuthProvider({
     service ? { status: 'loading' } : { status: 'unconfigured' },
   );
 
+  const [signingOut, setSigningOut] = useState(false);
+  const signOutInFlight = useRef<Promise<boolean> | null>(null);
+
   useEffect(() => {
     const authService = service;
     if (!authService) {
@@ -374,24 +377,37 @@ export function TeamAuthProvider({
   }
 
   async function signOut() {
+    if (signOutInFlight.current) return signOutInFlight.current;
+
     if (!service) {
       setState({ status: 'unconfigured' });
       return false;
     }
 
-    try {
-      const result = await service.signOut();
+    setSigningOut(true);
+    const request = (async () => {
+      try {
+        const result = await service.signOut();
 
-      if (result.ok) {
-        setState({ status: 'signed-out' });
-        return true;
-      } else {
+        if (result.ok) {
+          setState({ status: 'signed-out' });
+          return true;
+        }
+
+        setState({ status: 'error', message: 'sign-out' });
+        return false;
+      } catch {
         setState({ status: 'error', message: 'sign-out' });
         return false;
       }
-    } catch {
-      setState({ status: 'error', message: 'sign-out' });
-      return false;
+    })();
+
+    signOutInFlight.current = request;
+    try {
+      return await request;
+    } finally {
+      signOutInFlight.current = null;
+      setSigningOut(false);
     }
   }
 
@@ -402,6 +418,7 @@ export function TeamAuthProvider({
         state: service ? state : { status: 'unconfigured' },
         signIn,
         signOut,
+        signingOut,
       }}
     >
       {children}

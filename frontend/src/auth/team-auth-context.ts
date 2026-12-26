@@ -6,6 +6,7 @@ export type TeamAuthContextValue = {
   state: TeamAuthState;
   signIn: (email: string, password: string) => Promise<boolean>;
   signOut: () => Promise<boolean>;
+  signingOut: boolean;
 };
 
 export const TeamAuthContext = createContext<TeamAuthContextValue | null>(null);

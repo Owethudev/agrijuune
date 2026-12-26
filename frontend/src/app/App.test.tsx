@@ -136,6 +136,80 @@ describe('public navigation sign-out', () => {
   );
 });
 
+describe('shared sign-out request', () => {
+  it.each([
+    ['en', 'header'],
+    ['en', 'workspace'],
+    ['af', 'header'],
+    ['af', 'workspace'],
+  ] as const)(
+    'shares the pending action between header and workspace (%s, %s)',
+    async (language, origin) => {
+      const copy = translations[language];
+      window.history.replaceState(null, '', '/team');
+      window.sessionStorage.setItem('agrijuune:language', language);
+      type Result = Awaited<ReturnType<TeamAuthService['signOut']>>;
+      let resolve!: (value: Result) => void;
+      const pending = new Promise<Result>((done) => {
+        resolve = done;
+      });
+      const signOut = vi
+        .fn<TeamAuthService['signOut']>()
+        .mockReturnValueOnce(pending)
+        .mockResolvedValue({ ok: true, value: null });
+      const service: TeamAuthService = {
+        getSession: async () => ({
+          ok: true,
+          value: { email: 'member@example.test' },
+        }),
+        onAuthStateChange: () => () => {},
+        getRole: async () => ({ ok: true, value: 'team' }),
+        signIn: async () => ({ ok: false }),
+        requestPasswordReset: async () => ({ ok: false }),
+        updatePassword: async () => ({ ok: false }),
+        signOut,
+        listMembers: async () => ({ ok: true, value: [] }),
+        addTeamMember: async () => ({ ok: false }),
+        removeTeamMember: async () => ({ ok: false }),
+      };
+
+      render(<App teamAuthService={service} />);
+      fireEvent.click(screen.getByRole('button', { name: copy.shared.menu }));
+      const nav = within(
+        screen.getByRole('navigation', {
+          name: copy.shared.primaryNavigationLabel,
+        }),
+      );
+      const main = within(screen.getByRole('main'));
+      const header = await nav.findByRole('button', {
+        name: copy.shared.signOut,
+      });
+      const workspace = main.getByRole('button', {
+        name: copy.team.signOutButton,
+      });
+
+      fireEvent.click(origin === 'header' ? header : workspace);
+      fireEvent.click(origin === 'header' ? workspace : header);
+      expect(signOut).toHaveBeenCalledTimes(1);
+      expect(header).toBeDisabled();
+      expect(workspace).toBeDisabled();
+      expect(header).toHaveTextContent(copy.team.signingOut);
+      expect(workspace).toHaveTextContent(copy.team.signingOut);
+
+      await act(async () => resolve({ ok: false }));
+      expect(await main.findByText(copy.team.signOutError)).toBeVisible();
+      const retry = main.getByRole('button', { name: copy.team.signOutButton });
+      expect(retry).toBeEnabled();
+      fireEvent.click(retry);
+      expect(
+        await main.findByRole('button', { name: copy.team.signInButton }),
+      ).toBeVisible();
+      expect(signOut).toHaveBeenCalledTimes(2);
+      expect(window.location.pathname).toBe('/team');
+    },
+  );
+});
+
 describe('public application shell', () => {
   it('keeps the chosen language when the page reloads in the same tab', () => {
     window.history.replaceState(null, '', '/faq');

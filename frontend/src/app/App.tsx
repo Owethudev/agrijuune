@@ -65,8 +65,13 @@ function SiteApp() {
   const [pathname, setPathname] = useState(getInitialPathname);
   const [language, setLanguage] = useState(getInitialLanguage);
   const [isNavigationOpen, setIsNavigationOpen] = useState(false);
-  const { signOut, state: authState } = useTeamAuth();
+  const {
+    signOut,
+    signingOut: sessionSigningOut,
+    state: authState,
+  } = useTeamAuth();
   const [headerSigningOut, setHeaderSigningOut] = useState(false);
+  const pendingSignOut = headerSigningOut || sessionSigningOut;
   const headerSignOutInFlight = useRef(false);
   const restoreHeaderSignOutFocus = useRef(false);
   const signOutRetryRef = useRef<HTMLButtonElement>(null);
@@ -101,14 +106,14 @@ function SiteApp() {
   const previousPathRef = useRef<string | null>(null);
 
   useLayoutEffect(() => {
-    if (!headerSigningOut && restoreHeaderSignOutFocus.current) {
+    if (!pendingSignOut && restoreHeaderSignOutFocus.current) {
       restoreHeaderSignOutFocus.current = false;
       (signOutRetryRef.current ?? headingRef.current)?.focus();
     }
-  }, [headerSigningOut, authState.status]);
+  }, [pendingSignOut, authState.status]);
 
   async function handleHeaderSignOut() {
-    if (headerSignOutInFlight.current) return;
+    if (headerSignOutInFlight.current || pendingSignOut) return;
 
     headerSignOutInFlight.current = true;
     restoreHeaderSignOutFocus.current = true;
@@ -306,10 +311,10 @@ function SiteApp() {
                 <button
                   className="primary-navigation__sign-out"
                   type="button"
-                  disabled={headerSigningOut}
+                  disabled={pendingSignOut}
                   onClick={() => void handleHeaderSignOut()}
                 >
-                  {headerSigningOut
+                  {pendingSignOut
                     ? languageContent.team.signingOut
                     : languageContent.shared.signOut}
                 </button>
@@ -343,7 +348,7 @@ function SiteApp() {
         </div>
         {!isTeamSignIn &&
           !isTeamPortal &&
-          (signOutFailed || headerSigningOut) && (
+          (signOutFailed || pendingSignOut) && (
             <div className="container header-session-status">
               {signOutFailed ? (
                 <>
@@ -354,10 +359,10 @@ function SiteApp() {
                     ref={signOutRetryRef}
                     type="button"
                     className="button button--secondary"
-                    disabled={headerSigningOut}
+                    disabled={pendingSignOut}
                     onClick={() => void handleHeaderSignOut()}
                   >
-                    {headerSigningOut
+                    {pendingSignOut
                       ? languageContent.team.signingOut
                       : languageContent.team.signOutButton}
                   </button>
