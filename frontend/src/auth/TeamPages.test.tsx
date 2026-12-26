@@ -181,6 +181,223 @@ describe('shared sign-out operation', () => {
   );
 });
 
+describe('team session ordering', () => {
+  function sessionFixture() {
+    const { service, signOut } = createService('team');
+    let emit!: Parameters<TeamAuthService['onAuthStateChange']>[0];
+    service.onAuthStateChange = (listener) => {
+      emit = listener;
+      return () => {};
+    };
+    function deferred<T>() {
+      let resolve!: (value: T) => void;
+      let reject!: (error: Error) => void;
+      const promise = new Promise<T>((yes, no) => {
+        resolve = yes;
+        reject = no;
+      });
+      return { promise, resolve, reject };
+    }
+    type SessionResult = Awaited<ReturnType<TeamAuthService['getSession']>>;
+    type RoleResult = Awaited<ReturnType<TeamAuthService['getRole']>>;
+    const startup = deferred<SessionResult>();
+    service.getSession = () => startup.promise;
+    const oldRole = deferred<RoleResult>();
+    const newRole = deferred<RoleResult>();
+    service.getRole = vi.fn((email) =>
+      email === 'old@example.test' ? oldRole.promise : newRole.promise,
+    );
+    function mount() {
+      return renderHook(() => useTeamAuth(), {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <TeamAuthProvider service={service}>{children}</TeamAuthProvider>
+        ),
+      });
+    }
+    return {
+      service,
+      signOut,
+      startup,
+      oldRole,
+      newRole,
+      emit: (email: string | null) => emit(email ? { email } : null),
+      mount,
+    };
+  }
+
+  it('ignores the initial session after a newer signed-out event', async () => {
+    const f = sessionFixture();
+    const { result } = f.mount();
+    act(() => f.emit(null));
+    await act(async () => {
+      f.startup.resolve({ ok: true, value: { email: 'old@example.test' } });
+      f.oldRole.resolve({ ok: true, value: 'admin' });
+    });
+    expect(result.current.state).toEqual({ status: 'signed-out' });
+    expect(f.service.getRole).not.toHaveBeenCalled();
+  });
+
+  it('ignores an obsolete startup failure after a newer session', async () => {
+    const f = sessionFixture();
+    const { result } = f.mount();
+    await act(async () => {
+      f.emit('new@example.test');
+      f.newRole.resolve({ ok: true, value: 'team' });
+    });
+    await act(async () =>
+      f.startup.reject(new Error('fixture startup failure')),
+    );
+    expect(result.current.state).toEqual({
+      status: 'authenticated',
+      email: 'new@example.test',
+      role: 'team',
+    });
+  });
+
+  it.each(['admin', null, 'failed', 'rejected'] as const)(
+    'ignores an outdated role result (%s) after sign-out',
+    async (role) => {
+      const f = sessionFixture();
+      const { result } = f.mount();
+      await act(async () =>
+        f.startup.resolve({ ok: true, value: { email: 'old@example.test' } }),
+      );
+      expect(f.service.getRole).toHaveBeenCalledOnce();
+      act(() => f.emit(null));
+      await act(async () => {
+        if (role === 'rejected')
+          f.oldRole.reject(new Error('fixture role failure'));
+        else
+          f.oldRole.resolve(
+            role === 'failed' ? { ok: false } : { ok: true, value: role },
+          );
+      });
+      expect(result.current.state).toEqual({ status: 'signed-out' });
+      expect(f.signOut).not.toHaveBeenCalled();
+    },
+  );
+
+  it('clears the old role while checking a different account', async () => {
+    const f = sessionFixture();
+    const { result } = f.mount();
+    await act(async () => {
+      f.startup.resolve({ ok: true, value: { email: 'old@example.test' } });
+      f.oldRole.resolve({ ok: true, value: 'admin' });
+    });
+    expect(result.current.state.status).toBe('authenticated');
+    act(() => f.emit('new@example.test'));
+    expect(result.current.state).toEqual({ status: 'loading' });
+    await act(async () => f.newRole.resolve({ ok: true, value: 'team' }));
+    expect(result.current.state).toEqual({
+      status: 'authenticated',
+      email: 'new@example.test',
+      role: 'team',
+    });
+  });
+
+  it('does not sign out the new account when an older role check denies access', async () => {
+    const f = sessionFixture();
+    const { result } = f.mount();
+    await act(async () =>
+      f.startup.resolve({ ok: true, value: { email: 'old@example.test' } }),
+    );
+    await act(async () => {
+      f.emit('new@example.test');
+      f.newRole.resolve({ ok: true, value: 'team' });
+    });
+    await act(async () => f.oldRole.resolve({ ok: true, value: null }));
+    expect(f.signOut).not.toHaveBeenCalled();
+    expect(result.current.state).toEqual({
+      status: 'authenticated',
+      email: 'new@example.test',
+      role: 'team',
+    });
+  });
+
+  it('skips a queued role check if a newer sign-out arrives first', async () => {
+    const f = sessionFixture();
+    const { result } = f.mount();
+    await act(async () => {
+      f.emit('old@example.test');
+      f.emit(null);
+      f.startup.resolve({ ok: true, value: null });
+      f.oldRole.resolve({ ok: true, value: 'admin' });
+    });
+    expect(f.service.getRole).not.toHaveBeenCalled();
+    expect(result.current.state).toEqual({ status: 'signed-out' });
+  });
+
+  it('preserves the verified view during a same-account refresh', async () => {
+    const f = sessionFixture();
+    const { result } = f.mount();
+    await act(async () => {
+      f.startup.resolve({ ok: true, value: { email: 'old@example.test' } });
+      f.oldRole.resolve({ ok: true, value: 'admin' });
+    });
+    f.service.getRole = () => f.newRole.promise;
+    act(() => f.emit('OLD@example.test'));
+    expect(result.current.state).toEqual({
+      status: 'authenticated',
+      email: 'old@example.test',
+      role: 'admin',
+    });
+    await act(async () => f.newRole.resolve({ ok: true, value: 'team' }));
+    expect(result.current.state).toEqual({
+      status: 'authenticated',
+      email: 'old@example.test',
+      role: 'team',
+    });
+  });
+
+  it('ignores a denied account sign-out completion after a newer session event', async () => {
+    const f = sessionFixture();
+    let finish!: (
+      value: Awaited<ReturnType<TeamAuthService['signOut']>>,
+    ) => void;
+    f.signOut.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { result } = f.mount();
+    await act(async () => {
+      f.startup.resolve({ ok: true, value: { email: 'old@example.test' } });
+      f.oldRole.resolve({ ok: true, value: null });
+    });
+    expect(f.signOut).toHaveBeenCalledOnce();
+    await act(async () => {
+      f.emit(null);
+      f.emit('new@example.test');
+      f.newRole.resolve({ ok: true, value: 'team' });
+    });
+    await act(async () => finish({ ok: true, value: null }));
+    expect(result.current.state).toEqual({
+      status: 'authenticated',
+      email: 'new@example.test',
+      role: 'team',
+    });
+  });
+
+  it('keeps the access-denied reason when sign-out emits its own session event', async () => {
+    const f = sessionFixture();
+    f.signOut.mockImplementationOnce(async () => {
+      f.emit(null);
+      return { ok: true, value: null };
+    });
+    const { result } = f.mount();
+    await act(async () => {
+      f.startup.resolve({ ok: true, value: { email: 'old@example.test' } });
+      f.oldRole.resolve({ ok: true, value: null });
+    });
+    expect(f.signOut).toHaveBeenCalledOnce();
+    expect(result.current.state).toEqual({
+      status: 'signed-out',
+      message: 'access-denied',
+    });
+  });
+});
+
 describe('team access pages', () => {
   it.each(['en', 'af'] as const)(
     'provides a sign-in recovery path when team access cannot be verified (%s)',
