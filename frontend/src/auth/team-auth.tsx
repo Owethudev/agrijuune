@@ -228,25 +228,37 @@ export function TeamAuthProvider({
     }
 
     let active = true;
+    let revision = 0;
+    let pendingDenial: { revision: number } | null = null;
+    const isCurrent = (expected: number) => active && expected === revision;
+    // Preserve an already verified view for same-account refreshes, but
+    // never display the previous account's role during a new role check.
+    const markChecking = (email: string) => {
+      setState((previous) =>
+        previous.status === 'authenticated' && previous.email === email
+          ? previous
+          : { status: 'loading' },
+      );
+    };
 
     async function resolveSession(
       authService: TeamAuthService,
       session: TeamAuthSession | null,
+      expected: number,
     ) {
+      if (!isCurrent(expected)) return;
+
       if (!session?.email) {
-        if (active) {
-          setState({ status: 'signed-out' });
-        }
+        setState({ status: 'signed-out' });
         return;
       }
 
       try {
         const email = session.email.trim().toLowerCase();
+        markChecking(email);
         const result = await authService.getRole(email);
 
-        if (!active) {
-          return;
-        }
+        if (!isCurrent(expected)) return;
 
         if (!result.ok) {
           setState({ status: 'error', message: 'access-check' });
@@ -254,11 +266,17 @@ export function TeamAuthProvider({
         }
 
         if (!result.value) {
+          const denial = { revision: expected };
+          pendingDenial = denial;
           const nextState = await signOutWithFallback(authService, {
             status: 'signed-out',
             message: 'access-denied',
           });
-          if (active) {
+          // The SDK may emit SIGNED_OUT before its sign-out promise resolves.
+          // Preserve that operation's message, but not after another account
+          // has arrived in the meantime.
+          if (pendingDenial === denial && isCurrent(denial.revision)) {
+            pendingDenial = null;
             setState(nextState);
           }
           return;
@@ -266,37 +284,47 @@ export function TeamAuthProvider({
 
         setState({ status: 'authenticated', email, role: result.value });
       } catch {
-        if (active) {
+        if (isCurrent(expected)) {
           setState({ status: 'error', message: 'access-check' });
         }
       }
     }
 
+    const initialRevision = revision;
     const unsubscribe = authService.onAuthStateChange((session) => {
-      if (!session) {
+      if (!active) return;
+      const expected = ++revision;
+      if (!session?.email) {
+        if (pendingDenial?.revision === expected - 1) {
+          pendingDenial.revision = expected;
+        }
         setState({ status: 'signed-out' });
         return;
       }
 
-      void Promise.resolve().then(() => resolveSession(authService, session));
+      pendingDenial = null;
+      markChecking(session.email.trim().toLowerCase());
+
+      // Defer the Supabase query outside its synchronous auth callback.
+      void Promise.resolve().then(() =>
+        resolveSession(authService, session, expected),
+      );
     });
 
     void authService
       .getSession()
       .then((result) => {
-        if (!active) {
-          return;
-        }
+        if (!isCurrent(initialRevision)) return;
 
         if (result.ok) {
-          return resolveSession(authService, result.value);
+          return resolveSession(authService, result.value, initialRevision);
         }
 
         setState({ status: 'error', message: 'access-check' });
         return undefined;
       })
       .catch(() => {
-        if (active) {
+        if (isCurrent(initialRevision)) {
           setState({ status: 'error', message: 'access-check' });
         }
       });
