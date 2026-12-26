@@ -229,6 +229,56 @@ test('reduced motion shows all three gallery photos without animation', async ({
   await expect(track.getByRole('img')).toHaveCount(3);
 });
 
+for (const width of [390, 1280]) {
+  for (const language of ['en', 'af']) {
+    test(`changing the motion preference preserves gallery keyboard position (${language}, ${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.addInitScript((language) => {
+        sessionStorage.setItem('agrijuune:language', language);
+      }, language);
+      await page.goto('/');
+      const gallery = page.locator('.home-gallery');
+      const heading = gallery.getByRole('heading', { level: 2 });
+      const track = gallery.locator('.home-gallery__conveyor-track');
+      const pause = gallery.getByRole('button', {
+        name:
+          language === 'en' ? 'Pause photo gallery' : 'Onderbreek fotogalery',
+      });
+      await pause.focus();
+      await page.keyboard.press('Enter');
+      const resume = gallery.getByRole('button', {
+        name: language === 'en' ? 'Resume photo gallery' : 'Hervat fotogalery',
+      });
+      await expect(resume).toBeFocused();
+      await expect(track).toHaveCSS('animation-play-state', 'paused');
+
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect(track).toHaveCSS('animation-name', 'none');
+      await expect(resume).toHaveCount(0);
+      await expect(heading).toBeFocused();
+      await expect(track.getByRole('img')).toHaveCount(3);
+      await page.keyboard.press('Tab');
+      const start = page.getByRole('button', {
+        name: language === 'en' ? 'Start demo' : 'Begin demonstrasie',
+        exact: true,
+      });
+      await expect(start).toBeFocused();
+
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await expect(resume).toBeVisible();
+      await expect(track).toHaveCSS('animation-play-state', 'paused');
+      await expect(start).toBeFocused();
+      await resume.focus();
+      await page.keyboard.press('Space');
+      await expect(pause).toBeFocused();
+      await expect(track).toHaveCSS('animation-play-state', 'running');
+    });
+  }
+}
+
 test('dashboard tabs support arrows, wrapping, Home, End and focusable content', async ({
   page,
 }) => {

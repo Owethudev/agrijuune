@@ -310,6 +310,11 @@
   padding-block: var(--space-8);
 }
 
+#home-gallery-title:focus-visible {
+  outline: var(--focus-ring-width) solid var(--agrijuune-red);
+  outline-offset: var(--focus-ring-offset);
+}
+
 .home-gallery__motion-toggle {
   margin-block-start: var(--space-2);
 }
@@ -383,7 +388,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-gallery .home-gallery__motion-toggle,
   .home-gallery__frame[aria-hidden='true'] {
     display: none;
   }
