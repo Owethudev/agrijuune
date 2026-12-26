@@ -58,9 +58,13 @@ export function DashboardPreview({
     tabRefs.current[nextTab]?.focus();
   }
 
+  // Initial focus belongs to opening the dialog, not to later renders.
+  // The close callback can change when the surrounding app updates.
   useEffect(() => {
     closeButtonRef.current?.focus();
+  }, []);
 
+  useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         onClose();
