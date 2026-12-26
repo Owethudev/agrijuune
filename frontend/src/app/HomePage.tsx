@@ -1,4 +1,4 @@
-import { useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import type { HomePageCopy, Language } from '../content/translations';
 import { GuidedDemo } from '../demo/GuidedDemo';
 import { EnquiryForm } from '../enquiry/EnquiryForm';
@@ -13,8 +13,28 @@ type HomePageProps = {
   language: Language;
 };
 
+const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
+
 function HomePhotoCarousel({ copy }: { copy: HomePageCopy['gallery'] }) {
   const [isPaused, setIsPaused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(
+    () => window.matchMedia?.(reducedMotionQuery).matches ?? false,
+  );
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const motionToggleRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const preference = window.matchMedia?.(reducedMotionQuery);
+    if (!preference) return;
+    const updatePreference = ({ matches }: MediaQueryListEvent) => {
+      if (matches && document.activeElement === motionToggleRef.current) {
+        headingRef.current?.focus();
+      }
+      setReducedMotion(matches);
+    };
+    preference.addEventListener('change', updatePreference);
+    return () => preference.removeEventListener('change', updatePreference);
+  }, []);
   const slides = [
     {
       image: '/images/field-machinery.webp',
@@ -45,16 +65,21 @@ function HomePhotoCarousel({ copy }: { copy: HomePageCopy['gallery'] }) {
     >
       <div className="home-gallery__intro">
         <p className="home-eyebrow">{copy.eyebrow}</p>
-        <h2 id="home-gallery-title">{copy.title}</h2>
+        <h2 id="home-gallery-title" ref={headingRef} tabIndex={-1}>
+          {copy.title}
+        </h2>
         <p className="home-section__intro">{copy.description}</p>
-        <button
-          className="button button--secondary home-gallery__motion-toggle"
-          type="button"
-          aria-controls="home-gallery-track"
-          onClick={() => setIsPaused((paused) => !paused)}
-        >
-          {isPaused ? copy.playLabel : copy.pauseLabel}
-        </button>
+        {!reducedMotion && (
+          <button
+            ref={motionToggleRef}
+            className="button button--secondary home-gallery__motion-toggle"
+            type="button"
+            aria-controls="home-gallery-track"
+            onClick={() => setIsPaused((paused) => !paused)}
+          >
+            {isPaused ? copy.playLabel : copy.pauseLabel}
+          </button>
+        )}
       </div>
 
       <div className="home-gallery__carousel">
