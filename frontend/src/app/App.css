@@ -225,6 +225,23 @@ main:focus-visible {
   cursor: pointer;
 }
 
+.primary-navigation__sign-out:disabled {
+  cursor: wait;
+}
+
+.header-session-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1-5);
+  padding-block: var(--space-1) var(--space-2);
+}
+
+.header-session-status p {
+  margin: 0;
+}
+
 .primary-navigation a:hover,
 .primary-navigation a[aria-current='page'],
 .primary-navigation__sign-out:hover {

@@ -7,10 +7,13 @@ import {
   render,
   screen,
   within,
+  waitFor,
 } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { translations } from '../content/translations';
+import type { TeamAuthService } from '../auth/team-auth';
 
 const publicPages = [
   {
@@ -57,6 +60,80 @@ afterEach(() => {
       'meta[name="description"], meta[name="robots"], meta[property^="og:"], meta[name^="twitter:"], link[rel="canonical"]',
     )
     .forEach((element) => element.remove());
+});
+
+describe('public navigation sign-out', () => {
+  it.each(['en', 'af'] as const)(
+    'shows a recoverable sign-out failure and prevents repeated requests (%s)',
+    async (language) => {
+      const copy = translations[language];
+      window.history.replaceState(null, '', '/faq');
+      window.sessionStorage.setItem('agrijuune:language', language);
+      type Result = Awaited<ReturnType<TeamAuthService['signOut']>>;
+      let resolve!: (value: Result) => void;
+      const pending = new Promise<Result>((done) => {
+        resolve = done;
+      });
+      const signOut = vi
+        .fn<TeamAuthService['signOut']>()
+        .mockReturnValueOnce(pending)
+        .mockResolvedValueOnce({ ok: false })
+        .mockResolvedValueOnce({ ok: true, value: null });
+      const service: TeamAuthService = {
+        getSession: async () => ({
+          ok: true,
+          value: { email: 'member@example.test' },
+        }),
+        onAuthStateChange: () => () => {},
+        getRole: async () => ({ ok: true, value: 'team' }),
+        signIn: async () => ({ ok: false }),
+        requestPasswordReset: async () => ({ ok: false }),
+        updatePassword: async () => ({ ok: false }),
+        signOut,
+        listMembers: async () => ({ ok: true, value: [] }),
+        addTeamMember: async () => ({ ok: false }),
+        removeTeamMember: async () => ({ ok: false }),
+      };
+
+      render(<App teamAuthService={service} />);
+      fireEvent.click(screen.getByRole('button', { name: copy.shared.menu }));
+      const button = await screen.findByRole('button', {
+        name: copy.shared.signOut,
+      });
+      fireEvent.click(button);
+      fireEvent.click(button);
+      expect(signOut).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('status')).toHaveTextContent(
+        copy.team.signingOut,
+      );
+      await act(async () => resolve({ ok: false }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(copy.team.signOutError);
+      const retry = screen.getByRole('button', {
+        name: copy.team.signOutButton,
+      });
+      expect(retry).toHaveFocus();
+      expect(window.location.pathname).toBe('/faq');
+
+      fireEvent.click(retry);
+      await waitFor(() => {
+        expect(signOut).toHaveBeenCalledTimes(2);
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          copy.team.signOutError,
+        );
+      });
+      fireEvent.click(
+        screen.getByRole('button', { name: copy.team.signOutButton }),
+      );
+      await waitFor(() => {
+        expect(signOut).toHaveBeenCalledTimes(3);
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      });
+      expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+      expect(window.location.pathname).toBe('/faq');
+    },
+  );
 });
 
 describe('public application shell', () => {

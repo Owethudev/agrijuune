@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -28,7 +29,7 @@ import { updatePageMetadata } from './seo';
 import { ServicesPage } from './ServicesPage';
 import { TeamPortalPage, TeamSignInPage } from '../auth/TeamPages';
 import { initialTeamAuthCallback } from '../auth/team-auth-callback';
-import { TeamAuthProvider } from '../auth/team-auth';
+import { TeamAuthProvider, type TeamAuthService } from '../auth/team-auth';
 import { useTeamAuth } from '../auth/team-auth-context';
 import './App.css';
 
@@ -50,9 +51,11 @@ function getInitialPathname() {
     : normalizePath(window.location.pathname);
 }
 
-export function App() {
+export function App({
+  teamAuthService,
+}: { teamAuthService?: TeamAuthService | null } = {}) {
   return (
-    <TeamAuthProvider>
+    <TeamAuthProvider service={teamAuthService}>
       <SiteApp />
     </TeamAuthProvider>
   );
@@ -63,6 +66,12 @@ function SiteApp() {
   const [language, setLanguage] = useState(getInitialLanguage);
   const [isNavigationOpen, setIsNavigationOpen] = useState(false);
   const { signOut, state: authState } = useTeamAuth();
+  const [headerSigningOut, setHeaderSigningOut] = useState(false);
+  const headerSignOutInFlight = useRef(false);
+  const restoreHeaderSignOutFocus = useRef(false);
+  const signOutRetryRef = useRef<HTMLButtonElement>(null);
+  const signOutFailed =
+    authState.status === 'error' && authState.message === 'sign-out';
   const activeRoute = getRoute(pathname);
   const isHomePage = activeRoute?.path === '/';
   const isServicesPage = activeRoute?.path === '/services';
@@ -90,6 +99,30 @@ function SiteApp() {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const navigationRef = useRef<HTMLElement>(null);
   const previousPathRef = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    if (!headerSigningOut && restoreHeaderSignOutFocus.current) {
+      restoreHeaderSignOutFocus.current = false;
+      (signOutRetryRef.current ?? headingRef.current)?.focus();
+    }
+  }, [headerSigningOut, authState.status]);
+
+  async function handleHeaderSignOut() {
+    if (headerSignOutInFlight.current) return;
+
+    headerSignOutInFlight.current = true;
+    restoreHeaderSignOutFocus.current = true;
+    headingRef.current?.focus({ preventScroll: true });
+    setIsNavigationOpen(false);
+    setHeaderSigningOut(true);
+
+    try {
+      await signOut();
+    } finally {
+      headerSignOutInFlight.current = false;
+      setHeaderSigningOut(false);
+    }
+  }
 
   const navigateToPath = useCallback(
     (path: AppPath, section?: typeof platformDemoId) => {
@@ -273,12 +306,12 @@ function SiteApp() {
                 <button
                   className="primary-navigation__sign-out"
                   type="button"
-                  onClick={() => {
-                    setIsNavigationOpen(false);
-                    void signOut();
-                  }}
+                  disabled={headerSigningOut}
+                  onClick={() => void handleHeaderSignOut()}
                 >
-                  {languageContent.shared.signOut}
+                  {headerSigningOut
+                    ? languageContent.team.signingOut
+                    : languageContent.shared.signOut}
                 </button>
               </>
             ) : (
@@ -308,6 +341,32 @@ function SiteApp() {
             </div>
           </nav>
         </div>
+        {!isTeamSignIn &&
+          !isTeamPortal &&
+          (signOutFailed || headerSigningOut) && (
+            <div className="container header-session-status">
+              {signOutFailed ? (
+                <>
+                  <p role="alert" className="team-message--error">
+                    {languageContent.team.signOutError}
+                  </p>
+                  <button
+                    ref={signOutRetryRef}
+                    type="button"
+                    className="button button--secondary"
+                    disabled={headerSigningOut}
+                    onClick={() => void handleHeaderSignOut()}
+                  >
+                    {headerSigningOut
+                      ? languageContent.team.signingOut
+                      : languageContent.team.signOutButton}
+                  </button>
+                </>
+              ) : (
+                <p role="status">{languageContent.team.signingOut}</p>
+              )}
+            </div>
+          )}
       </header>
 
       <main
