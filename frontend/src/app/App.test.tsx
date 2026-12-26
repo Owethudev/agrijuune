@@ -12,7 +12,7 @@ import {
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { translations } from '../content/translations';
+import { getRouteCopy, translations } from '../content/translations';
 import type { TeamAuthService } from '../auth/team-auth';
 
 const publicPages = [
@@ -121,6 +121,78 @@ describe('dashboard focus during background session updates', () => {
       expect(
         screen.getByRole('button', { name: copy.home.demo.dashboard.eyebrow }),
       ).toHaveFocus();
+    },
+  );
+});
+
+describe('late sign-in navigation', () => {
+  it.each([
+    ['en', true],
+    ['af', true],
+    ['en', false],
+    ['af', false],
+  ] as const)(
+    'respects the current page after sign-in completes (%s, left=%s)',
+    async (language, leftSignIn) => {
+      const copy = translations[language];
+      window.history.replaceState(null, '', '/team/sign-in');
+      window.sessionStorage.setItem('agrijuune:language', language);
+      type Result = Awaited<ReturnType<TeamAuthService['signIn']>>;
+      let finish!: (result: Result) => void;
+      const pending = new Promise<Result>((resolve) => {
+        finish = resolve;
+      });
+      const service: TeamAuthService = {
+        getSession: async () => ({ ok: true, value: null }),
+        onAuthStateChange: () => () => {},
+        getRole: async () => ({ ok: true, value: 'team' }),
+        signIn: vi.fn(() => pending),
+        signOut: vi.fn(async () => ({ ok: true, value: null })),
+        requestPasswordReset: async () => ({ ok: false }),
+        updatePassword: async () => ({ ok: false }),
+        listMembers: async () => ({ ok: true, value: [] }),
+        addTeamMember: async () => ({ ok: false }),
+        removeTeamMember: async () => ({ ok: false }),
+      };
+
+      render(<App teamAuthService={service} />);
+      const button = screen.getByRole('button', {
+        name: copy.team.signInButton,
+      });
+      await waitFor(() => expect(button).toBeEnabled());
+      fireEvent.change(screen.getByLabelText(copy.team.emailLabel), {
+        target: { value: 'member@example.test' },
+      });
+      fireEvent.change(screen.getByLabelText(copy.team.passwordLabel), {
+        target: { value: 'fixture-password' },
+      });
+      fireEvent.click(button);
+      expect(service.signIn).toHaveBeenCalledTimes(1);
+
+      if (leftSignIn) {
+        fireEvent.click(
+          within(
+            screen.getByRole('navigation', {
+              name: copy.shared.primaryNavigationLabel,
+            }),
+          ).getByRole('link', { name: getRouteCopy(language, '/faq').label }),
+        );
+        expect(window.location.pathname).toBe('/faq');
+      }
+
+      await act(async () =>
+        finish({
+          ok: true,
+          value: { email: 'member@example.test' },
+        }),
+      );
+
+      expect(window.location.pathname).toBe(leftSignIn ? '/faq' : '/team');
+      expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+      expect(
+        screen.getByRole('link', { name: copy.shared.teamPortal }),
+      ).toBeVisible();
+      expect(service.signOut).not.toHaveBeenCalled();
     },
   );
 });
