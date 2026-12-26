@@ -62,6 +62,69 @@ afterEach(() => {
     .forEach((element) => element.remove());
 });
 
+describe('dashboard focus during background session updates', () => {
+  it.each(['en', 'af'] as const)(
+    'preserves the selected tab and keyboard focus in %s',
+    async (language) => {
+      const copy = translations[language];
+      window.sessionStorage.setItem('agrijuune:language', language);
+      let finishStartup!: (
+        result: Awaited<ReturnType<TeamAuthService['getSession']>>,
+      ) => void;
+      let emit!: Parameters<TeamAuthService['onAuthStateChange']>[0];
+      const service: TeamAuthService = {
+        getSession: () =>
+          new Promise((resolve) => {
+            finishStartup = resolve;
+          }),
+        onAuthStateChange: (listener) => {
+          emit = listener;
+          return () => {};
+        },
+        getRole: async () => ({ ok: true, value: 'team' }),
+        signIn: async () => ({ ok: false }),
+        signOut: async () => ({ ok: true, value: null }),
+        requestPasswordReset: async () => ({ ok: false }),
+        updatePassword: async () => ({ ok: false }),
+        listMembers: async () => ({ ok: true, value: [] }),
+        addTeamMember: async () => ({ ok: false }),
+        removeTeamMember: async () => ({ ok: false }),
+      };
+      render(<App teamAuthService={service} />);
+      fireEvent.click(
+        screen.getByRole('button', { name: copy.home.demo.startButton }),
+      );
+      const dialog = screen.getByRole('dialog');
+      const fleet = within(dialog).getByRole('tab', {
+        name: copy.home.demo.dashboard.tabs.fleet,
+      });
+      fleet.focus();
+      fireEvent.click(fleet);
+      expect(fleet).toHaveFocus();
+      expect(fleet).toHaveAttribute('aria-selected', 'true');
+
+      // The public page is usable while the initial team session is loading.
+      await act(async () => finishStartup({ ok: true, value: null }));
+      expect(fleet).toHaveFocus();
+      expect(fleet).toHaveAttribute('aria-selected', 'true');
+
+      // A later auth event updates the header, not the visitor's dialog focus.
+      const panel = within(dialog).getByRole('tabpanel', {
+        name: copy.home.demo.dashboard.tabs.fleet,
+      });
+      panel.focus();
+      await act(async () => emit({ email: 'fixture@example.test' }));
+      expect(panel).toHaveFocus();
+      expect(fleet).toHaveAttribute('aria-selected', 'true');
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: copy.home.demo.dashboard.eyebrow }),
+      ).toHaveFocus();
+    },
+  );
+});
+
 describe('public navigation sign-out', () => {
   it.each(['en', 'af'] as const)(
     'shows a recoverable sign-out failure and prevents repeated requests (%s)',
