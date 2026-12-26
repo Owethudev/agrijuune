@@ -81,8 +81,16 @@ export function TeamSignInPage({
   const pendingSignOut = signingOut || sessionSigningOut;
   const signOutInFlight = useRef(false);
   const restoreSignOutFocus = useRef(false);
+  const activeSignInPage = useRef(false);
   const signOutFailed =
     state.status === 'error' && state.message === 'sign-out';
+
+  useLayoutEffect(() => {
+    activeSignInPage.current = true;
+    return () => {
+      activeSignInPage.current = false;
+    };
+  }, []);
 
   useLayoutEffect(() => {
     if (!pendingSignOut && restoreSignOutFocus.current) {
@@ -135,14 +143,17 @@ export function TeamSignInPage({
     setNotice(null);
 
     try {
-      if (await signIn(email, password)) {
+      const authenticated = await signIn(email, password);
+      // Authentication can finish after the visitor has chosen another page.
+      // Keep the verified session, but do not override that navigation.
+      if (authenticated && activeSignInPage.current) {
         setPassword('');
         onAuthenticated();
       }
     } catch {
-      setFormError('authError');
+      if (activeSignInPage.current) setFormError('authError');
     } finally {
-      setSubmitting(false);
+      if (activeSignInPage.current) setSubmitting(false);
     }
   }
 
