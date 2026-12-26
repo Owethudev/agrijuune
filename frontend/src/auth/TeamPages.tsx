@@ -62,7 +62,13 @@ export function TeamSignInPage({
   headingRef,
   onAuthenticated,
 }: TeamPageProps) {
-  const { service, signIn, signOut, state } = useTeamAuth();
+  const {
+    service,
+    signIn,
+    signOut,
+    signingOut: sessionSigningOut,
+    state,
+  } = useTeamAuth();
   const [mode, setMode] = useState<SignInMode>(getInitialSignInMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -72,20 +78,27 @@ export function TeamSignInPage({
   const [notice, setNotice] = useState<SignInNotice | null>(null);
   const previousMode = useRef(mode);
   const [signingOut, setSigningOut] = useState(false);
+  const pendingSignOut = signingOut || sessionSigningOut;
   const signOutInFlight = useRef(false);
   const restoreSignOutFocus = useRef(false);
   const signOutFailed =
     state.status === 'error' && state.message === 'sign-out';
 
   useLayoutEffect(() => {
-    if (!signingOut && restoreSignOutFocus.current) {
+    if (!pendingSignOut && restoreSignOutFocus.current) {
       restoreSignOutFocus.current = false;
       headingRef.current?.focus();
     }
-  }, [headingRef, signingOut, state.status]);
+  }, [headingRef, pendingSignOut, state.status]);
 
   async function handleSignOutRetry() {
-    if (submitting || signOutInFlight.current || !signOutFailed) return;
+    if (
+      submitting ||
+      pendingSignOut ||
+      signOutInFlight.current ||
+      !signOutFailed
+    )
+      return;
 
     signOutInFlight.current = true;
     restoreSignOutFocus.current = true;
@@ -116,7 +129,7 @@ export function TeamSignInPage({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting || signOutInFlight.current) return;
+    if (submitting || pendingSignOut || signOutInFlight.current) return;
     setSubmitting(true);
     setFormError(null);
     setNotice(null);
@@ -135,7 +148,7 @@ export function TeamSignInPage({
 
   async function handlePasswordReset(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || pendingSignOut) return;
 
     if (!service) {
       setFormError('notConfigured');
@@ -166,7 +179,7 @@ export function TeamSignInPage({
 
   async function handlePasswordUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || pendingSignOut) return;
 
     if (!service || state.status !== 'authenticated') {
       setFormError('passwordUpdateLinkExpired');
@@ -267,7 +280,7 @@ export function TeamSignInPage({
               autoComplete="email"
               type="email"
               required
-              readOnly={submitting}
+              readOnly={submitting || pendingSignOut}
               value={email}
               onChange={(event) => {
                 setEmail(event.currentTarget.value);
@@ -278,14 +291,16 @@ export function TeamSignInPage({
             <button
               className="button button--primary"
               type="submit"
-              disabled={submitting || state.status === 'unconfigured'}
+              disabled={
+                submitting || pendingSignOut || state.status === 'unconfigured'
+              }
             >
               {submitting ? copy.passwordResetSending : copy.passwordResetSend}
             </button>
             <button
               className="button button--secondary"
               type="button"
-              disabled={submitting}
+              disabled={submitting || pendingSignOut}
               onClick={() => changeMode('sign-in')}
             >
               {copy.backToSignIn}
@@ -301,7 +316,7 @@ export function TeamSignInPage({
                 type="password"
                 minLength={12}
                 required
-                readOnly={submitting}
+                readOnly={submitting || pendingSignOut}
                 value={password}
                 onChange={(event) => setPassword(event.currentTarget.value)}
               />
@@ -314,7 +329,7 @@ export function TeamSignInPage({
                 type="password"
                 minLength={12}
                 required
-                readOnly={submitting}
+                readOnly={submitting || pendingSignOut}
                 value={confirmPassword}
                 onChange={(event) =>
                   setConfirmPassword(event.currentTarget.value)
@@ -323,7 +338,7 @@ export function TeamSignInPage({
               <button
                 className="button button--primary"
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || pendingSignOut}
               >
                 {submitting ? copy.passwordUpdating : copy.passwordUpdateButton}
               </button>
@@ -343,7 +358,11 @@ export function TeamSignInPage({
                 className="button button--secondary"
                 type="button"
                 onClick={() => changeMode('request-password')}
-                disabled={submitting || state.status === 'unconfigured'}
+                disabled={
+                  submitting ||
+                  pendingSignOut ||
+                  state.status === 'unconfigured'
+                }
               >
                 {copy.passwordResetLink}
               </button>
@@ -366,7 +385,7 @@ export function TeamSignInPage({
                 autoComplete="username"
                 type="email"
                 required
-                readOnly={submitting || signingOut}
+                readOnly={submitting || pendingSignOut}
                 value={email}
                 onChange={(event) => setEmail(event.currentTarget.value)}
               />
@@ -377,7 +396,7 @@ export function TeamSignInPage({
                 autoComplete="current-password"
                 type="password"
                 required
-                readOnly={submitting || signingOut}
+                readOnly={submitting || pendingSignOut}
                 value={password}
                 onChange={(event) => setPassword(event.currentTarget.value)}
               />
@@ -387,7 +406,7 @@ export function TeamSignInPage({
                 type="submit"
                 disabled={
                   submitting ||
-                  signingOut ||
+                  pendingSignOut ||
                   state.status === 'loading' ||
                   state.status === 'unconfigured'
                 }
@@ -395,21 +414,21 @@ export function TeamSignInPage({
                 {submitting ? copy.signingIn : copy.signInButton}
               </button>
             </form>
-            {(signOutFailed || signingOut) && (
+            {(signOutFailed || pendingSignOut) && (
               <button
                 className="button button--secondary"
                 type="button"
-                disabled={submitting || signingOut}
+                disabled={submitting || pendingSignOut}
                 onClick={() => void handleSignOutRetry()}
               >
-                {signingOut ? copy.signingOut : copy.signOutButton}
+                {pendingSignOut ? copy.signingOut : copy.signOutButton}
               </button>
             )}
             {state.status !== 'unconfigured' && (
               <button
                 className="button button--secondary"
                 type="button"
-                disabled={submitting || signingOut}
+                disabled={submitting || pendingSignOut}
                 onClick={() => changeMode('request-password')}
               >
                 {copy.passwordResetLink}
@@ -657,20 +676,21 @@ export function TeamPortalPage({
   headingRef,
   onSignIn,
 }: Omit<TeamPageProps, 'onAuthenticated'> & { onSignIn: () => void }) {
-  const { signOut, state } = useTeamAuth();
+  const { signOut, signingOut: sessionSigningOut, state } = useTeamAuth();
   const [signingOut, setSigningOut] = useState(false);
+  const pendingSignOut = signingOut || sessionSigningOut;
   const signOutInFlight = useRef(false);
   const restoreSignOutFocus = useRef(false);
 
   useLayoutEffect(() => {
-    if (!signingOut && restoreSignOutFocus.current) {
+    if (!pendingSignOut && restoreSignOutFocus.current) {
       restoreSignOutFocus.current = false;
       headingRef.current?.focus();
     }
-  }, [headingRef, signingOut, state.status]);
+  }, [headingRef, pendingSignOut, state.status]);
 
   async function handleSignOut() {
-    if (signOutInFlight.current) return;
+    if (pendingSignOut || signOutInFlight.current) return;
 
     signOutInFlight.current = true;
     restoreSignOutFocus.current = true;
@@ -689,10 +709,10 @@ export function TeamPortalPage({
     <button
       className="button button--secondary team-sign-out"
       type="button"
-      disabled={signingOut}
+      disabled={pendingSignOut}
       onClick={() => void handleSignOut()}
     >
-      {signingOut ? copy.signingOut : copy.signOutButton}
+      {pendingSignOut ? copy.signingOut : copy.signOutButton}
     </button>
   );
 
@@ -723,6 +743,7 @@ export function TeamPortalPage({
             <button
               className="button button--primary"
               type="button"
+              disabled={pendingSignOut}
               onClick={onSignIn}
             >
               {copy.signInButton}

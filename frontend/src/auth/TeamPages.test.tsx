@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { translations, type Language } from '../content/translations';
 import {
@@ -17,6 +19,7 @@ import {
   type TeamRole,
 } from './team-auth';
 import { TeamPortalPage, TeamSignInPage } from './TeamPages';
+import { useTeamAuth } from './team-auth-context';
 
 function createService(
   role: TeamRole | null,
@@ -122,6 +125,60 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   window.history.replaceState(null, '', '/');
+});
+
+describe('shared sign-out operation', () => {
+  it.each(['rejected', 'unconfirmed'] as const)(
+    'coalesces concurrent callers and unlocks after %s sign-out',
+    async (failure) => {
+      const { service, signOut } = createService('team', {
+        email: 'member@example.test',
+      });
+      type Result = Awaited<ReturnType<TeamAuthService['signOut']>>;
+      let finish!: (value: Result) => void;
+      let fail!: (error: Error) => void;
+      const pending = new Promise<Result>((resolve, reject) => {
+        finish = resolve;
+        fail = reject;
+      });
+      signOut.mockReturnValueOnce(pending);
+
+      const { result } = renderHook(() => useTeamAuth(), {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <TeamAuthProvider service={service}>{children}</TeamAuthProvider>
+        ),
+      });
+      await waitFor(() =>
+        expect(result.current.state.status).toBe('authenticated'),
+      );
+      let first!: Promise<boolean>;
+      let second!: Promise<boolean>;
+      act(() => {
+        first = result.current.signOut();
+        second = result.current.signOut();
+      });
+      expect(signOut).toHaveBeenCalledTimes(1);
+      expect(result.current.signingOut).toBe(true);
+
+      await act(async () => {
+        if (failure === 'rejected') fail(new Error('fixture network failure'));
+        else finish({ ok: false });
+        expect(await Promise.all([first, second])).toEqual([false, false]);
+      });
+      expect(result.current.signingOut).toBe(false);
+      expect(result.current.state).toEqual({
+        status: 'error',
+        message: 'sign-out',
+      });
+
+      await act(async () => {
+        expect(await result.current.signOut()).toBe(true);
+      });
+      expect(signOut).toHaveBeenCalledTimes(2);
+      expect(result.current.state.status).toBe('signed-out');
+      expect(result.current.signingOut).toBe(false);
+    },
+  );
 });
 
 describe('team access pages', () => {
