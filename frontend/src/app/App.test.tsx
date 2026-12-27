@@ -125,6 +125,83 @@ describe('dashboard focus during background session updates', () => {
   );
 });
 
+describe('header focus during background session updates', () => {
+  it.each([
+    ['en', false],
+    ['af', false],
+    ['en', true],
+    ['af', true],
+  ] as const)(
+    'preserves keyboard focus on the equivalent team control (%s, menu open=%s)',
+    async (language, openMenu) => {
+      const copy = translations[language];
+      window.history.replaceState(null, '', '/faq');
+      window.sessionStorage.setItem('agrijuune:language', language);
+      let emit!: Parameters<TeamAuthService['onAuthStateChange']>[0];
+      const service: TeamAuthService = {
+        getSession: async () => ({ ok: true, value: null }),
+        onAuthStateChange: (listener) => {
+          emit = listener;
+          return () => {};
+        },
+        getRole: async () => ({ ok: true, value: 'team' }),
+        signIn: async () => ({ ok: false }),
+        signOut: async () => ({ ok: true, value: null }),
+        requestPasswordReset: async () => ({ ok: false }),
+        updatePassword: async () => ({ ok: false }),
+        listMembers: async () => ({ ok: true, value: [] }),
+        addTeamMember: async () => ({ ok: false }),
+        removeTeamMember: async () => ({ ok: false }),
+      };
+
+      render(<App teamAuthService={service} />);
+      await act(async () => {});
+      const navigation = screen.getByRole('navigation', {
+        name: copy.shared.primaryNavigationLabel,
+      });
+      if (openMenu) {
+        fireEvent.click(screen.getByRole('button', { name: copy.shared.menu }));
+      }
+      const signIn = within(navigation).getByRole('link', {
+        name: copy.shared.teamSignIn,
+      });
+      signIn.focus();
+      await act(async () => emit({ email: 'fixture@example.test' }));
+      const portal = within(navigation).getByRole('link', {
+        name: copy.shared.teamPortal,
+      });
+      expect(portal).toHaveFocus();
+      expect(window.location.pathname).toBe('/faq');
+
+      await act(async () => emit(null));
+      expect(
+        within(navigation).getByRole('link', {
+          name: copy.shared.teamSignIn,
+        }),
+      ).toHaveFocus();
+
+      await act(async () => emit({ email: 'fixture@example.test' }));
+      within(navigation)
+        .getByRole('button', {
+          name: copy.shared.signOut,
+        })
+        .focus();
+      await act(async () => emit(null));
+      expect(
+        within(navigation).getByRole('link', {
+          name: copy.shared.teamSignIn,
+        }),
+      ).toHaveFocus();
+      expect(window.location.pathname).toBe('/faq');
+      if (openMenu) {
+        expect(
+          screen.getByRole('button', { name: copy.shared.closeMenu }),
+        ).toHaveAttribute('aria-expanded', 'true');
+      }
+    },
+  );
+});
+
 describe('late sign-in navigation', () => {
   it.each([
     ['en', true],
