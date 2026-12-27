@@ -80,7 +80,7 @@ export function TeamSignInPage({
   const [signingOut, setSigningOut] = useState(false);
   const pendingSignOut = signingOut || sessionSigningOut;
   const signOutInFlight = useRef(false);
-  const restoreSignOutFocus = useRef(false);
+  const signOutFocusOrigin = useRef<HTMLHeadingElement | null>(null);
   const activeSignInPage = useRef(false);
   const signOutFailed =
     state.status === 'error' && state.message === 'sign-out';
@@ -93,9 +93,17 @@ export function TeamSignInPage({
   }, []);
 
   useLayoutEffect(() => {
-    if (!pendingSignOut && restoreSignOutFocus.current) {
-      restoreSignOutFocus.current = false;
-      headingRef.current?.focus();
+    if (!pendingSignOut && signOutFocusOrigin.current) {
+      const origin = signOutFocusOrigin.current;
+      signOutFocusOrigin.current = null;
+      // Keep a visitor's later keyboard position. Only restore the heading
+      // if focus is still there, or its original element disappeared.
+      if (
+        document.activeElement === origin ||
+        document.activeElement === document.body
+      ) {
+        headingRef.current?.focus();
+      }
     }
   }, [headingRef, pendingSignOut, state.status]);
 
@@ -109,7 +117,7 @@ export function TeamSignInPage({
       return;
 
     signOutInFlight.current = true;
-    restoreSignOutFocus.current = true;
+    signOutFocusOrigin.current = headingRef.current;
     headingRef.current?.focus();
     setSigningOut(true);
     try {
@@ -691,12 +699,20 @@ export function TeamPortalPage({
   const [signingOut, setSigningOut] = useState(false);
   const pendingSignOut = signingOut || sessionSigningOut;
   const signOutInFlight = useRef(false);
-  const restoreSignOutFocus = useRef(false);
+  const signOutFocusOrigin = useRef<HTMLHeadingElement | null>(null);
 
   useLayoutEffect(() => {
-    if (!pendingSignOut && restoreSignOutFocus.current) {
-      restoreSignOutFocus.current = false;
-      headingRef.current?.focus();
+    if (!pendingSignOut && signOutFocusOrigin.current) {
+      const origin = signOutFocusOrigin.current;
+      signOutFocusOrigin.current = null;
+      // Keep a visitor's later keyboard position. Only restore the heading
+      // if focus is still there, or its original element disappeared.
+      if (
+        document.activeElement === origin ||
+        document.activeElement === document.body
+      ) {
+        headingRef.current?.focus();
+      }
     }
   }, [headingRef, pendingSignOut, state.status]);
 
@@ -704,7 +720,7 @@ export function TeamPortalPage({
     if (pendingSignOut || signOutInFlight.current) return;
 
     signOutInFlight.current = true;
-    restoreSignOutFocus.current = true;
+    signOutFocusOrigin.current = headingRef.current;
     headingRef.current?.focus();
     setSigningOut(true);
 
