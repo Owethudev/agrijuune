@@ -359,7 +359,10 @@ main:focus-visible {
   .site-header__inner {
     min-height: var(--layout-header-wide);
   }
+}
 
+/* Longer Afrikaans and signed-in navigation labels need more space. */
+@media (min-width: 60rem) {
   .navigation-toggle {
     display: none;
   }
