@@ -398,6 +398,87 @@ describe('team session ordering', () => {
   });
 });
 
+describe('late team sign-out focus', () => {
+  it.each([
+    ['en', 'portal', true],
+    ['af', 'portal', true],
+    ['en', 'portal', false],
+    ['af', 'portal', false],
+    ['en', 'sign-in', true],
+    ['af', 'sign-in', true],
+    ['en', 'sign-in', false],
+    ['af', 'sign-in', false],
+  ] as const)(
+    'preserves focus outside the pending sign-out operation (%s, %s, success=%s)',
+    async (language, page, success) => {
+      const copy = translations[language].team;
+      const isPortal = page === 'portal';
+      const { service, signOut } = createService(isPortal ? 'team' : null, {
+        email: 'fixture@example.test',
+      });
+      if (!isPortal) signOut.mockResolvedValueOnce({ ok: false });
+      let finish!: (
+        result: Awaited<ReturnType<TeamAuthService['signOut']>>,
+      ) => void;
+      signOut.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+
+      render(
+        <>
+          <a href="/faq">FAQ fixture link</a>
+          {isPortal ? (
+            <PortalFixture service={service} language={language} />
+          ) : (
+            <SignInFixture
+              service={service}
+              language={language}
+              onAuthenticated={vi.fn()}
+            />
+          )}
+        </>,
+      );
+      const button = await screen.findByRole('button', {
+        name: copy.signOutButton,
+      });
+      button.focus();
+      fireEvent.click(button);
+      expect(button).toBeDisabled();
+      expect(
+        screen.getByRole('heading', {
+          name: isPortal ? copy.portalTitle : copy.signInTitle,
+        }),
+      ).toHaveFocus();
+
+      const otherControl = isPortal
+        ? screen.getByRole('link', { name: 'FAQ fixture link' })
+        : screen.getByLabelText(copy.emailLabel);
+      otherControl.focus();
+      await act(async () =>
+        finish(success ? { ok: true, value: null } : { ok: false }),
+      );
+      await waitFor(() => {
+        if (success) {
+          expect(screen.queryByText(copy.signOutError)).not.toBeInTheDocument();
+          expect(
+            screen.getByRole('button', { name: copy.signInButton }),
+          ).toBeEnabled();
+        } else {
+          expect(screen.getByText(copy.signOutError)).toBeVisible();
+          expect(
+            screen.getByRole('button', { name: copy.signOutButton }),
+          ).toBeEnabled();
+        }
+      });
+      expect(otherControl).toHaveFocus();
+      expect(signOut).toHaveBeenCalledTimes(isPortal ? 1 : 2);
+    },
+  );
+});
+
 describe('team access pages', () => {
   it.each(['en', 'af'] as const)(
     'provides a sign-in recovery path when team access cannot be verified (%s)',
