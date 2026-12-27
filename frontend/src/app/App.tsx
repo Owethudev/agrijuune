@@ -77,6 +77,7 @@ function SiteApp() {
   const signOutRetryRef = useRef<HTMLButtonElement>(null);
   const signOutFailed =
     authState.status === 'error' && authState.message === 'sign-out';
+  const isTeamAuthenticated = authState.status === 'authenticated';
   const activeRoute = getRoute(pathname);
   const isHomePage = activeRoute?.path === '/';
   const isServicesPage = activeRoute?.path === '/services';
@@ -104,6 +105,32 @@ function SiteApp() {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const navigationRef = useRef<HTMLElement>(null);
   const previousPathRef = useRef<string | null>(null);
+  const headerTeamLinkRef = useRef<HTMLAnchorElement>(null);
+  const restoreTeamLinkFocus = useRef(false);
+
+  const captureSignOutFocus = useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (!button) return;
+      return () => {
+        // This control can disappear during a background session update.
+        restoreTeamLinkFocus.current = document.activeElement === button;
+      };
+    },
+    [],
+  );
+
+  useLayoutEffect(() => {
+    if (!restoreTeamLinkFocus.current) return;
+    restoreTeamLinkFocus.current = false;
+    if (document.activeElement !== document.body) return;
+    const isCompact =
+      window.matchMedia?.('(min-width: 60rem)').matches === false;
+    const destination =
+      isCompact && !isNavigationOpen
+        ? menuButtonRef.current
+        : headerTeamLinkRef.current;
+    destination?.focus({ preventScroll: true });
+  }, [isTeamAuthenticated, isNavigationOpen]);
 
   useEffect(() => {
     // Match the navigation breakpoint in App.css, not the header height.
@@ -365,34 +392,37 @@ function SiteApp() {
                   </a>
                 );
               })}
-            {authState.status === 'authenticated' ? (
-              <>
-                <a
-                  href={teamPaths.portal}
-                  aria-current={isTeamPortal ? 'page' : undefined}
-                  onClick={(event) => navigate(event, teamPaths.portal)}
-                >
-                  {languageContent.shared.teamPortal}
-                </a>
-                <button
-                  className="primary-navigation__sign-out"
-                  type="button"
-                  disabled={pendingSignOut}
-                  onClick={() => void handleHeaderSignOut()}
-                >
-                  {pendingSignOut
-                    ? languageContent.team.signingOut
-                    : languageContent.shared.signOut}
-                </button>
-              </>
-            ) : (
-              <a
-                href={teamPaths.signIn}
-                aria-current={isTeamSignIn ? 'page' : undefined}
-                onClick={(event) => navigate(event, teamPaths.signIn)}
+            <a
+              ref={headerTeamLinkRef}
+              href={isTeamAuthenticated ? teamPaths.portal : teamPaths.signIn}
+              aria-current={
+                (isTeamAuthenticated ? isTeamPortal : isTeamSignIn)
+                  ? 'page'
+                  : undefined
+              }
+              onClick={(event) =>
+                navigate(
+                  event,
+                  isTeamAuthenticated ? teamPaths.portal : teamPaths.signIn,
+                )
+              }
+            >
+              {isTeamAuthenticated
+                ? languageContent.shared.teamPortal
+                : languageContent.shared.teamSignIn}
+            </a>
+            {isTeamAuthenticated && (
+              <button
+                ref={captureSignOutFocus}
+                className="primary-navigation__sign-out"
+                type="button"
+                disabled={pendingSignOut}
+                onClick={() => void handleHeaderSignOut()}
               >
-                {languageContent.shared.teamSignIn}
-              </a>
+                {pendingSignOut
+                  ? languageContent.team.signingOut
+                  : languageContent.shared.signOut}
+              </button>
             )}
             <div className="language-switch">
               <select
