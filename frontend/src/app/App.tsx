@@ -161,14 +161,17 @@ function SiteApp() {
       // Keep focus out of the menu that is about to become hidden.
       if (
         isNavigationOpen &&
-        pathname === '/' &&
         nextPath === pathname &&
-        window.location.hash === '' &&
         menuButton &&
         window.getComputedStyle(menuButton).display !== 'none' &&
         navigationRef.current?.contains(document.activeElement)
       ) {
-        headingRef.current?.focus({ preventScroll: true });
+        const fragment = window.location.hash.slice(1);
+        const target = document.getElementById(fragment);
+        const focusTarget = target?.matches('main[tabindex], main [tabindex]')
+          ? target
+          : headingRef.current;
+        focusTarget?.focus({ preventScroll: true });
       }
 
       setPathname(nextPath);
