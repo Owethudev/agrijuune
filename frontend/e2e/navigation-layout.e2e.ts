@@ -52,3 +52,45 @@ for (const locale of ['en', 'af']) {
     });
   }
 }
+
+for (const locale of ['en', 'af']) {
+  test(`responsive navigation preserves keyboard focus across the breakpoint (${locale})`, async ({
+    page,
+  }) => {
+    await page.addInitScript((language) => {
+      sessionStorage.setItem('agrijuune:language', language);
+    }, locale);
+    await page.setViewportSize({ width: 960, height: 844 });
+    await page.goto('/');
+    const navigation = page.locator('#primary-navigation');
+    const toggle = page.locator('.navigation-toggle');
+    const home = navigation.locator('a[href="/"]');
+    const languageSelect = navigation.locator('select');
+
+    await languageSelect.focus();
+    await expect(languageSelect).toBeFocused();
+    await page.setViewportSize({ width: 959, height: 844 });
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    await page.setViewportSize({ width: 960, height: 844 });
+    await expect(home).toBeFocused();
+
+    await page.setViewportSize({ width: 959, height: 844 });
+    await expect(toggle).toBeFocused();
+    await toggle.press('Enter');
+    await languageSelect.focus();
+    await page.setViewportSize({ width: 960, height: 844 });
+    await expect(languageSelect).toBeFocused();
+    await page.setViewportSize({ width: 959, height: 844 });
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    const brand = page.locator('.site-brand');
+    await brand.focus();
+    await page.setViewportSize({ width: 960, height: 844 });
+    await expect(brand).toBeFocused();
+    await page.setViewportSize({ width: 959, height: 844 });
+    await expect(brand).toBeFocused();
+  });
+}
