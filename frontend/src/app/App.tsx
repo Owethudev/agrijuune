@@ -105,6 +105,61 @@ function SiteApp() {
   const navigationRef = useRef<HTMLElement>(null);
   const previousPathRef = useRef<string | null>(null);
 
+  useEffect(() => {
+    // Match the navigation breakpoint in App.css, not the header height.
+    const desktop = window.matchMedia?.('(min-width: 60rem)');
+    if (!desktop) return;
+
+    let wasDesktop = desktop.matches;
+    let blurredDuringResize: 'toggle' | 'navigation' | null = null;
+
+    function headerFocus(target: EventTarget | null) {
+      if (target === menuButtonRef.current) return 'toggle';
+      if (target instanceof Node && navigationRef.current?.contains(target)) {
+        return 'navigation';
+      }
+      return null;
+    }
+
+    // A browser can blur a newly hidden control before delivering the media
+    // query change. Remember only focus lost during this breakpoint change.
+    function handleFocusOut(event: FocusEvent) {
+      if (
+        desktop &&
+        desktop.matches !== wasDesktop &&
+        (!event.relatedTarget || event.relatedTarget === document.body)
+      ) {
+        blurredDuringResize = headerFocus(event.target);
+      }
+    }
+
+    function handleBreakpointChange(event: MediaQueryListEvent) {
+      const active = document.activeElement;
+      const focus =
+        headerFocus(active) ??
+        (active === document.body ? blurredDuringResize : null);
+      wasDesktop = event.matches;
+      blurredDuringResize = null;
+      setIsNavigationOpen(false);
+
+      if (event.matches && focus === 'toggle') {
+        navigationRef.current
+          ?.querySelector('a')
+          ?.focus({ preventScroll: true });
+      } else if (!event.matches && focus === 'navigation') {
+        menuButtonRef.current?.focus({ preventScroll: true });
+      }
+    }
+
+    document.addEventListener('focusout', handleFocusOut);
+    desktop.addEventListener('change', handleBreakpointChange);
+
+    return () => {
+      document.removeEventListener('focusout', handleFocusOut);
+      desktop.removeEventListener('change', handleBreakpointChange);
+    };
+  }, []);
+
   useLayoutEffect(() => {
     if (!pendingSignOut && restoreHeaderSignOutFocus.current) {
       restoreHeaderSignOutFocus.current = false;
