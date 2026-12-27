@@ -73,7 +73,7 @@ function SiteApp() {
   const [headerSigningOut, setHeaderSigningOut] = useState(false);
   const pendingSignOut = headerSigningOut || sessionSigningOut;
   const headerSignOutInFlight = useRef(false);
-  const restoreHeaderSignOutFocus = useRef(false);
+  const headerSignOutFocusOrigin = useRef<HTMLHeadingElement | null>(null);
   const signOutRetryRef = useRef<HTMLButtonElement>(null);
   const signOutFailed =
     authState.status === 'error' && authState.message === 'sign-out';
@@ -161,9 +161,17 @@ function SiteApp() {
   }, []);
 
   useLayoutEffect(() => {
-    if (!pendingSignOut && restoreHeaderSignOutFocus.current) {
-      restoreHeaderSignOutFocus.current = false;
-      (signOutRetryRef.current ?? headingRef.current)?.focus();
+    if (!pendingSignOut && headerSignOutFocusOrigin.current) {
+      const origin = headerSignOutFocusOrigin.current;
+      headerSignOutFocusOrigin.current = null;
+      // A visitor may keep browsing or enter the demo while sign-out runs.
+      // Restore focus only if it still belongs to the original operation.
+      if (
+        document.activeElement === origin ||
+        document.activeElement === document.body
+      ) {
+        (signOutRetryRef.current ?? headingRef.current)?.focus();
+      }
     }
   }, [pendingSignOut, authState.status]);
 
@@ -171,7 +179,7 @@ function SiteApp() {
     if (headerSignOutInFlight.current || pendingSignOut) return;
 
     headerSignOutInFlight.current = true;
-    restoreHeaderSignOutFocus.current = true;
+    headerSignOutFocusOrigin.current = headingRef.current;
     headingRef.current?.focus({ preventScroll: true });
     setIsNavigationOpen(false);
     setHeaderSigningOut(true);

@@ -271,6 +271,75 @@ describe('public navigation sign-out', () => {
   );
 });
 
+describe('late header sign-out focus', () => {
+  it.each([
+    ['en', true],
+    ['en', false],
+    ['af', true],
+    ['af', false],
+  ] as const)(
+    'keeps focus in the fictional dashboard after sign-out settles (%s, success=%s)',
+    async (language, success) => {
+      const copy = translations[language];
+      window.sessionStorage.setItem('agrijuune:language', language);
+      type Result = Awaited<ReturnType<TeamAuthService['signOut']>>;
+      let resolve!: (value: Result) => void;
+      const pending = new Promise<Result>((done) => {
+        resolve = done;
+      });
+      const service: TeamAuthService = {
+        getSession: async () => ({
+          ok: true,
+          value: { email: 'fixture@example.test' },
+        }),
+        onAuthStateChange: () => () => {},
+        getRole: async () => ({ ok: true, value: 'team' }),
+        signIn: async () => ({ ok: false }),
+        requestPasswordReset: async () => ({ ok: false }),
+        updatePassword: async () => ({ ok: false }),
+        signOut: vi.fn(() => pending),
+        listMembers: async () => ({ ok: true, value: [] }),
+        addTeamMember: async () => ({ ok: false }),
+        removeTeamMember: async () => ({ ok: false }),
+      };
+
+      render(<App teamAuthService={service} />);
+      fireEvent.click(screen.getByRole('button', { name: copy.shared.menu }));
+      fireEvent.click(
+        await screen.findByRole('button', { name: copy.shared.signOut }),
+      );
+      expect(service.signOut).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(
+        screen.getByRole('button', { name: copy.home.demo.startButton }),
+      );
+      const dialog = screen.getByRole('dialog');
+      const fleet = within(dialog).getByRole('tab', {
+        name: copy.home.demo.dashboard.tabs.fleet,
+      });
+      fleet.focus();
+      fireEvent.click(fleet);
+      expect(fleet).toHaveFocus();
+
+      await act(async () =>
+        resolve(success ? { ok: true, value: null } : { ok: false }),
+      );
+      expect(fleet).toHaveFocus();
+      expect(fleet).toHaveAttribute('aria-selected', 'true');
+      if (!success) {
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          copy.team.signOutError,
+        );
+      }
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: copy.home.demo.dashboard.eyebrow }),
+      ).toHaveFocus();
+    },
+  );
+});
+
 describe('shared sign-out request', () => {
   it.each([
     ['en', 'header'],
