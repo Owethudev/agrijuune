@@ -515,6 +515,8 @@ function TeamMembers({
   const [error, setError] = useState<MemberError | null>(null);
   const [notice, setNotice] = useState<'addMemberSuccess' | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Do not wait for React to render disabled controls before claiming an operation.
+  const operationInFlight = useRef(false);
   const busy = loading || submitting;
   const listUnavailable = error === 'loadMembersError';
   const changesLocked = busy || listUnavailable;
@@ -582,26 +584,29 @@ function TeamMembers({
   }
 
   async function handleRetryMembers() {
-    if (busy || !listUnavailable) return;
+    if (busy || !listUnavailable || operationInFlight.current) return;
 
+    operationInFlight.current = true;
     membersHeading.current?.focus();
     setSubmitting(true);
     try {
       await refreshMembers();
     } finally {
+      operationInFlight.current = false;
       setSubmitting(false);
     }
   }
 
   async function handleAddMember(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (changesLocked) return;
+    if (changesLocked || operationInFlight.current) return;
 
     if (!service) {
       setError('addMemberError');
       return;
     }
 
+    operationInFlight.current = true;
     setSubmitting(true);
     setError(null);
     setNotice(null);
@@ -622,6 +627,7 @@ function TeamMembers({
     } catch {
       setError('addMemberError');
     } finally {
+      operationInFlight.current = false;
       setSubmitting(false);
     }
   }
@@ -629,12 +635,14 @@ function TeamMembers({
   async function handleRemoveMember(memberEmail: string) {
     if (
       changesLocked ||
+      operationInFlight.current ||
       !service ||
       !window.confirm(copy.removeMemberConfirmation)
     ) {
       return;
     }
 
+    operationInFlight.current = true;
     // The removal control may disappear when the refreshed list arrives.
     membersHeading.current?.focus();
     setSubmitting(true);
@@ -654,6 +662,7 @@ function TeamMembers({
     } catch {
       setError('removeMemberError');
     } finally {
+      operationInFlight.current = false;
       setSubmitting(false);
     }
   }
