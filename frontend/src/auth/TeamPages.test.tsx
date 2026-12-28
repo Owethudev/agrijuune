@@ -964,6 +964,82 @@ describe('team access pages', () => {
     expect(back).toBeEnabled();
   });
 
+  it.each(['sign-in', 'reset', 'update'] as const)(
+    'prevents same-tick duplicate %s submissions and allows retry after failure',
+    async (mode) => {
+      if (mode === 'update') {
+        window.history.replaceState(
+          null,
+          '',
+          '/team/sign-in#access_token=test-token&type=recovery',
+        );
+      }
+      const { service, requestPasswordReset, updatePassword } = createService(
+        'team',
+        mode === 'update' ? { email: 'member@example.test' } : null,
+      );
+      const signIn = vi.fn<TeamAuthService['signIn']>(async () => ({
+        ok: false,
+      }));
+      service.signIn = signIn;
+      const action =
+        mode === 'sign-in'
+          ? signIn
+          : mode === 'reset'
+            ? requestPasswordReset
+            : updatePassword;
+      let finish!: () => void;
+      const pending = new Promise<{ ok: false }>((resolve) => {
+        finish = () => resolve({ ok: false });
+      });
+      action.mockImplementation(() => pending);
+      render(<SignInFixture service={service} onAuthenticated={vi.fn()} />);
+      const copy = translations.en.team;
+      if (mode === 'reset') {
+        fireEvent.click(
+          await screen.findByRole('button', { name: copy.passwordResetLink }),
+        );
+      }
+      const button = await screen.findByRole('button', {
+        name:
+          mode === 'sign-in'
+            ? copy.signInButton
+            : mode === 'reset'
+              ? copy.passwordResetSend
+              : copy.passwordUpdateButton,
+      });
+      await waitFor(() => expect(button).toBeEnabled());
+      if (mode !== 'update') {
+        fireEvent.change(screen.getByLabelText(copy.emailLabel), {
+          target: { value: 'member@example.test' },
+        });
+      }
+      if (mode !== 'reset') {
+        fireEvent.change(screen.getByLabelText(copy.passwordLabel), {
+          target: { value: 'synthetic-password-12' },
+        });
+      }
+      if (mode === 'update') {
+        fireEvent.change(screen.getByLabelText(copy.confirmPasswordLabel), {
+          target: { value: 'synthetic-password-12' },
+        });
+      }
+      const form = button.closest('form')!;
+      act(() => {
+        fireEvent.submit(form);
+        fireEvent.submit(form);
+      });
+      expect(action).toHaveBeenCalledTimes(1);
+      expect(button).toBeDisabled();
+      await act(async () => finish());
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(button).toBeEnabled();
+      fireEvent.submit(form);
+      expect(action).toHaveBeenCalledTimes(2);
+      await act(async () => {});
+    },
+  );
+
   it('locks the submitted reset email until completion and clears stale feedback on edit', async () => {
     const { service, requestPasswordReset } = createService(null);
     let finishReset: () => void = () => {};
