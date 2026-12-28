@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { translations } from '../content/translations';
@@ -89,6 +95,84 @@ describe('EnquiryForm', () => {
       privacyNoticeAcknowledged: true,
     });
   });
+
+  it.each([
+    ['en', 'home', '<html>Unexpected gateway page</html>', 200],
+    ['en', 'services', JSON.stringify({ success: false }), 201],
+    ['af', 'home', JSON.stringify({ success: true, data: null }), 201],
+    ['af', 'services', null, 204],
+  ] as const)(
+    'preserves the enquiry and retry key for an unconfirmed receipt (%s, %s)',
+    async (language, surface, body, status) => {
+      const copy =
+        surface === 'home'
+          ? translations[language].home.interest.form
+          : translations[language].services.enquiry.form;
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response(body, { status }))
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                enquiryId: '00000000-0000-0000-0000-000000000001',
+                notificationStatus: 'pending',
+              },
+            }),
+            { status: 200 },
+          ),
+        );
+      const randomUUID = vi.fn(() => idempotencyKey);
+      vi.stubGlobal('fetch', fetchMock);
+      vi.stubGlobal('crypto', { randomUUID });
+      render(<EnquiryForm copy={copy} />);
+      const name = screen.getByLabelText(copy.contactNameLabel);
+      fireEvent.change(name, { target: { value: 'Example Contact' } });
+      fireEvent.change(screen.getByLabelText(copy.emailLabel), {
+        target: { value: 'contact@example.test' },
+      });
+      fireEvent.change(screen.getByLabelText(copy.cellNumberLabel), {
+        target: { value: '+27000000000' },
+      });
+      const service = screen.getByLabelText(copy.technologyOptionLabel);
+      fireEvent.click(service);
+      fireEvent.click(screen.getByLabelText(copy.privacyAcknowledgement));
+      fireEvent.click(screen.getByRole('button', { name: copy.submitLabel }));
+      await waitFor(() =>
+        expect(
+          screen.getByRole('button', { name: copy.submitLabel }),
+        ).toBeEnabled(),
+      );
+      expect(name).toHaveValue('Example Contact');
+      expect(service).toBeChecked();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        copy.unconfirmedMessage,
+      );
+      expect(screen.queryByText(copy.successMessage)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: copy.submitLabel }));
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        copy.successMessage,
+      );
+      expect(name).toHaveValue('');
+      expect(service).not.toBeChecked();
+      expect(randomUUID).toHaveBeenCalledOnce();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(
+        new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get(
+          'Idempotency-Key',
+        ),
+      ).toBe(idempotencyKey);
+      expect(
+        new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get(
+          'Idempotency-Key',
+        ),
+      ).toBe(idempotencyKey);
+      expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(
+        fetchMock.mock.calls[0]?.[1]?.body,
+      );
+    },
+  );
 
   it('requires at least one approved service before making a request', () => {
     const fetchMock = vi.fn<typeof fetch>();

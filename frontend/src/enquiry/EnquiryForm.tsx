@@ -9,7 +9,13 @@ type EnquiryFormProps = {
 };
 
 type SubmissionStatus =
-  'idle' | 'submitting' | 'success' | 'validation' | 'error' | 'conflict';
+  | 'idle'
+  | 'submitting'
+  | 'success'
+  | 'validation'
+  | 'error'
+  | 'conflict'
+  | 'unconfirmed';
 
 export function EnquiryForm({ copy }: EnquiryFormProps) {
   const [status, setStatus] = useState<SubmissionStatus>('idle');
@@ -88,7 +94,7 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
     setStatus('submitting');
 
     try {
-      await apiClient.post('/enquiries', payload, {
+      await apiClient.submitEnquiry(payload, {
         'Idempotency-Key': idempotencyKey,
       });
       setStatus('success');
@@ -106,7 +112,9 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
             ? 'conflict'
             : code === 'INVALID_ENQUIRY'
               ? 'validation'
-              : 'error',
+              : code === 'UNCONFIRMED_ENQUIRY'
+                ? 'unconfirmed'
+                : 'error',
         );
       } else {
         setStatus('error');
@@ -121,9 +129,11 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
         ? copy.conflictMessage
         : status === 'validation'
           ? copy.validationErrorMessage
-          : status === 'error'
-            ? copy.errorMessage
-            : '';
+          : status === 'unconfirmed'
+            ? copy.unconfirmedMessage
+            : status === 'error'
+              ? copy.errorMessage
+              : '';
 
   return (
     <form className="enquiry-form" onSubmit={submitEnquiry}>
@@ -286,6 +296,7 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
           className="enquiry-form__status"
           role={
             status === 'error' ||
+            status === 'unconfirmed' ||
             status === 'conflict' ||
             status === 'validation'
               ? 'alert'
@@ -293,6 +304,7 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
           }
           aria-live={
             status === 'error' ||
+            status === 'unconfirmed' ||
             status === 'conflict' ||
             status === 'validation'
               ? 'assertive'

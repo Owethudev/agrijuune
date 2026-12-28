@@ -108,6 +108,7 @@ export type EnquiryFormCopy = {
   submitLabel: string;
   submittingLabel: string;
   successMessage: string;
+  unconfirmedMessage: string;
   validationErrorMessage: string;
   conflictMessage: string;
   errorMessage: string;
@@ -713,6 +714,8 @@ export const translations: Record<Language, LanguageContent> = {
           submittingLabel: 'Sending…',
           successMessage:
             'Your enquiry has been received. Thank you for contacting Agrijuune.',
+          unconfirmedMessage:
+            'We could not confirm that your enquiry was received. Your details are still here. Try again without changing them.',
           validationErrorMessage:
             'Check your details and make sure at least one service is selected, then try again.',
           conflictMessage:
@@ -806,6 +809,8 @@ export const translations: Record<Language, LanguageContent> = {
           submittingLabel: 'Sending…',
           successMessage:
             'Your enquiry has been received. Thank you for contacting Agrijuune.',
+          unconfirmedMessage:
+            'We could not confirm that your enquiry was received. Your details are still here. Try again without changing them.',
           validationErrorMessage:
             'Check your details and make sure at least one service is selected, then try again.',
           conflictMessage:
@@ -1273,6 +1278,8 @@ export const translations: Record<Language, LanguageContent> = {
           submittingLabel: 'Word gestuur…',
           successMessage:
             'Jou navraag is ontvang. Dankie dat jy Agrijuune kontak.',
+          unconfirmedMessage:
+            'Ons kon nie bevestig dat jou navraag ontvang is nie. Jou besonderhede is steeds hier. Probeer weer sonder om dit te verander.',
           validationErrorMessage:
             'Kontroleer jou besonderhede, kies ten minste een diens en probeer weer.',
           conflictMessage:
@@ -1366,6 +1373,8 @@ export const translations: Record<Language, LanguageContent> = {
           submittingLabel: 'Word gestuur…',
           successMessage:
             'Jou navraag is ontvang. Dankie dat jy Agrijuune kontak.',
+          unconfirmedMessage:
+            'Ons kon nie bevestig dat jou navraag ontvang is nie. Jou besonderhede is steeds hier. Probeer weer sonder om dit te verander.',
           validationErrorMessage:
             'Kontroleer jou besonderhede, kies ten minste een diens en probeer weer.',
           conflictMessage:

@@ -5,15 +5,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const receipt = {
+  success: true,
+  data: {
+    enquiryId: '00000000-0000-0000-0000-000000000001',
+    notificationStatus: 'sent',
+  },
+};
+
 describe('apiClient', () => {
   it('sends JSON requests with caller headers through the configured API base', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
-      .mockResolvedValue(new Response(null, { status: 201 }));
+      .mockResolvedValue(
+        new Response(JSON.stringify(receipt), { status: 201 }),
+      );
     vi.stubGlobal('fetch', fetchMock);
 
-    await apiClient.post(
-      '/enquiries',
+    await apiClient.submitEnquiry(
       { contactName: 'Example Contact' },
       { 'Idempotency-Key': 'request-key' },
     );
@@ -31,6 +40,66 @@ describe('apiClient', () => {
     expect(options?.body).toBe('{"contactName":"Example Contact"}');
   });
 
+  it.each(['pending', 'sent', 'failed', 'not_configured'] as const)(
+    'accepts the stored receipt for a replay with notification %s',
+    async (notificationStatus) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn<typeof fetch>().mockResolvedValue(
+          new Response(
+            JSON.stringify({
+              ...receipt,
+              data: { ...receipt.data, notificationStatus },
+            }),
+            { status: 200 },
+          ),
+        ),
+      );
+      await expect(apiClient.submitEnquiry({})).resolves.toBeUndefined();
+    },
+  );
+
+  it.each([
+    [200, '<html>fallback</html>'],
+    [204, null],
+    [202, JSON.stringify(receipt)],
+    [201, JSON.stringify({ success: false, data: receipt.data })],
+    [201, JSON.stringify({ success: true, data: null })],
+    [
+      201,
+      JSON.stringify({
+        success: true,
+        data: { ...receipt.data, enquiryId: 'not-a-receipt' },
+      }),
+    ],
+    [
+      200,
+      JSON.stringify({
+        success: true,
+        data: { ...receipt.data, notificationStatus: 'unknown' },
+      }),
+    ],
+    [
+      201,
+      JSON.stringify({
+        success: true,
+        data: { enquiryId: receipt.data.enquiryId },
+      }),
+    ],
+  ] as const)(
+    'rejects unconfirmed HTTP %s responses (%s)',
+    async (status, body) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn<typeof fetch>().mockResolvedValue(new Response(body, { status })),
+      );
+      await expect(apiClient.submitEnquiry({})).rejects.toMatchObject({
+        status,
+        code: 'UNCONFIRMED_ENQUIRY',
+      });
+    },
+  );
+
   it('exposes safe server error codes without returning response details', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(
@@ -45,7 +114,7 @@ describe('apiClient', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
 
-    const request = apiClient.post('/enquiries', {});
+    const request = apiClient.submitEnquiry({});
 
     await expect(request).rejects.toBeInstanceOf(ApiClientError);
     await expect(request).rejects.toMatchObject({
@@ -61,7 +130,7 @@ describe('apiClient', () => {
       .mockRejectedValue(new TypeError('Network unavailable'));
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(apiClient.post('/enquiries', {})).rejects.toMatchObject({
+    await expect(apiClient.submitEnquiry({})).rejects.toMatchObject({
       status: 0,
       message: 'API request failed',
     });

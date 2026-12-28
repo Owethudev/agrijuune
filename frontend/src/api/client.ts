@@ -25,8 +25,26 @@ export class ApiClientError extends Error {
   }
 }
 
-async function post(
-  path: string,
+// The enquiry endpoint returns a receipt for both new and replayed requests.
+// A gateway or fallback page can also return 2xx without saving an enquiry.
+function hasEnquiryReceipt(value: unknown): boolean {
+  if (!isRecord(value) || value.success !== true || !isRecord(value.data)) {
+    return false;
+  }
+  const { enquiryId, notificationStatus } = value.data;
+  return (
+    typeof enquiryId === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      enquiryId,
+    ) &&
+    (notificationStatus === 'pending' ||
+      notificationStatus === 'sent' ||
+      notificationStatus === 'failed' ||
+      notificationStatus === 'not_configured')
+  );
+}
+
+async function submitEnquiry(
   body: unknown,
   requestHeaders?: HeadersInit,
 ): Promise<void> {
@@ -35,7 +53,7 @@ async function post(
 
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl}${path}`, {
+    response = await fetch(`${apiBaseUrl}/enquiries`, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
@@ -49,6 +67,18 @@ async function post(
   }
 
   if (response.ok) {
+    let receipt: unknown;
+    try {
+      receipt = await response.json();
+    } catch {
+      throw new ApiClientError(response.status, 'UNCONFIRMED_ENQUIRY');
+    }
+    if (
+      (response.status !== 200 && response.status !== 201) ||
+      !hasEnquiryReceipt(receipt)
+    ) {
+      throw new ApiClientError(response.status, 'UNCONFIRMED_ENQUIRY');
+    }
     return;
   }
 
@@ -65,5 +95,5 @@ async function post(
 }
 
 export const apiClient = {
-  post,
+  submitEnquiry,
 };
