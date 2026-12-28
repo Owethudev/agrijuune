@@ -1457,6 +1457,158 @@ describe('team access pages', () => {
     expect(requestPasswordReset).toHaveBeenCalledOnce();
   });
 
+  it('prevents same-tick duplicate adds and keeps access changes locked through the refresh', async () => {
+    const { service, addTeamMember } = createService('admin', {
+      email: 'admin@example.test',
+    });
+    const existing: TeamMember = {
+      email: 'existing@example.test',
+      role: 'team',
+      created_at: '2026-01-01',
+    };
+    const list = vi.mocked(service.listMembers);
+    list.mockResolvedValueOnce({ ok: true, value: [existing] });
+    let finishAdd: () => void = () => {};
+    const pendingAdd = new Promise<
+      Awaited<ReturnType<TeamAuthService['addTeamMember']>>
+    >((resolve) => {
+      finishAdd = () => resolve({ ok: true, value: null });
+    });
+    addTeamMember.mockReturnValue(pendingAdd);
+    let finishList: () => void = () => {};
+    list.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishList = () =>
+            resolve({
+              ok: true,
+              value: [existing, { ...existing, email: 'new@example.test' }],
+            });
+        }),
+    );
+    const remove = vi.spyOn(service, 'removeTeamMember');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      render(<PortalFixture service={service} />);
+      const input = await screen.findByLabelText('Team member email');
+      const add = screen.getByRole('button', { name: 'Add team member' });
+      const removeButton = await screen.findByRole('button', {
+        name: 'Remove access',
+      });
+      const form = input.closest('form')!;
+      fireEvent.change(input, { target: { value: 'new@example.test' } });
+      act(() => {
+        fireEvent.submit(form);
+        fireEvent.submit(form);
+        fireEvent.click(removeButton);
+      });
+      expect(addTeamMember).toHaveBeenCalledOnce();
+      expect(remove).not.toHaveBeenCalled();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(add).toBeDisabled();
+      await act(async () => finishAdd());
+      expect(list).toHaveBeenCalledTimes(2);
+      expect(add).toBeDisabled();
+      fireEvent.submit(form);
+      expect(addTeamMember).toHaveBeenCalledOnce();
+      await act(async () => finishList());
+      expect(await screen.findByText('new@example.test')).toBeInTheDocument();
+      expect(add).toBeEnabled();
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it('prevents same-tick duplicate removal or an overlapping addition and releases after failure', async () => {
+    const { service, addTeamMember } = createService('admin', {
+      email: 'admin@example.test',
+    });
+    vi.mocked(service.listMembers).mockResolvedValue({
+      ok: true,
+      value: [
+        {
+          email: 'existing@example.test',
+          role: 'team',
+          created_at: '2026-01-01',
+        },
+      ],
+    });
+    let finishRemoval: () => void = () => {};
+    const pending = new Promise<
+      Awaited<ReturnType<TeamAuthService['removeTeamMember']>>
+    >((resolve) => {
+      finishRemoval = () => resolve({ ok: false });
+    });
+    const remove = vi
+      .spyOn(service, 'removeTeamMember')
+      .mockReturnValueOnce(pending)
+      .mockReturnValue(pending);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      render(<PortalFixture service={service} language="af" />);
+      const copy = translations.af.team;
+      const removeButton = await screen.findByRole('button', {
+        name: copy.removeMemberButton,
+      });
+      const add = screen.getByRole('button', { name: copy.addMemberButton });
+      const input = screen.getByLabelText(copy.memberEmailLabel);
+      fireEvent.change(input, { target: { value: 'new@example.test' } });
+      act(() => {
+        fireEvent.click(removeButton);
+        fireEvent.click(removeButton);
+        fireEvent.submit(input.closest('form')!);
+      });
+      expect(remove).toHaveBeenCalledOnce();
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(addTeamMember).not.toHaveBeenCalled();
+      expect(add).toBeDisabled();
+      await act(async () => finishRemoval());
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        copy.removeMemberError,
+      );
+      expect(add).toBeEnabled();
+      expect(removeButton).toBeEnabled();
+      fireEvent.click(add);
+      expect(addTeamMember).toHaveBeenCalledWith('new@example.test');
+      await waitFor(() => expect(add).toBeEnabled());
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it('prevents two same-tick list retries while keeping the retry focus and recovery', async () => {
+    const { service } = createService('admin', { email: 'admin@example.test' });
+    const list = vi.mocked(service.listMembers);
+    list.mockResolvedValueOnce({ ok: false });
+    let finishList: () => void = () => {};
+    const pending = new Promise<
+      Awaited<ReturnType<TeamAuthService['listMembers']>>
+    >((resolve) => {
+      finishList = () => resolve({ ok: true, value: [] });
+    });
+    list.mockReturnValue(pending);
+    render(<PortalFixture service={service} />);
+    const retry = await screen.findByRole('button', {
+      name: translations.en.team.retryMembersButton,
+    });
+    act(() => {
+      fireEvent.click(retry);
+      fireEvent.click(retry);
+    });
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(retry).toBeDisabled();
+    expect(
+      screen.getByRole('heading', { name: translations.en.team.membersTitle }),
+    ).toHaveFocus();
+    await act(async () => finishList());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {
+        name: translations.en.team.addMemberButton,
+      }),
+    ).toBeEnabled();
+  });
+
   it('keeps a pending member add in the chosen language without starting an extra list request', async () => {
     const { service, addTeamMember } = createService('admin', {
       email: 'admin@example.test',
