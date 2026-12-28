@@ -16,6 +16,7 @@ import { translations, type Language } from '../content/translations';
 import {
   TeamAuthProvider,
   type TeamAuthService,
+  type TeamMember,
   type TeamRole,
 } from './team-auth';
 import { TeamPortalPage, TeamSignInPage } from './TeamPages';
@@ -1619,5 +1620,78 @@ describe('team access pages', () => {
     );
     expect(addTeamMember).toHaveBeenCalledOnce();
     expect(list).toHaveBeenCalledTimes(4);
+  });
+  it.each(['en', 'af'] as const)(
+    'rejects an unrecognised team role and recovers after retry (%s)',
+    async (language) => {
+      const { service, addTeamMember } = createService('admin', {
+        email: 'admin@example.test',
+      });
+      const copy = translations[language].team;
+      const list = vi.mocked(service.listMembers);
+      const member = {
+        email: 'member@example.test',
+        role: 'team' as const,
+        created_at: '2026-01-01',
+      };
+      list.mockResolvedValueOnce({
+        ok: true,
+        value: [{ ...member, role: 'unknown' }] as unknown as TeamMember[],
+      });
+      list.mockResolvedValueOnce({ ok: true, value: [member] });
+      render(<PortalFixture service={service} language={language} />);
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        copy.loadMembersError,
+      );
+      expect(screen.queryByText(member.email)).not.toBeInTheDocument();
+      const add = screen.getByRole('button', { name: copy.addMemberButton });
+      expect(add).toBeDisabled();
+      fireEvent.click(
+        screen.getByRole('button', { name: copy.retryMembersButton }),
+      );
+      expect(await screen.findByText(member.email)).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(add).toBeEnabled();
+      expect(addTeamMember).not.toHaveBeenCalled();
+      expect(list).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('preserves the last good list and confirmed addition when a refresh has duplicate records', async () => {
+    const { service, addTeamMember } = createService('admin', {
+      email: 'admin@example.test',
+    });
+    const oldMember = {
+      email: 'existing@example.test',
+      role: 'team' as const,
+      created_at: '2026-01-01',
+    };
+    const newMember = { ...oldMember, email: 'new@example.test' };
+    const list = vi.mocked(service.listMembers);
+    list.mockResolvedValueOnce({ ok: true, value: [oldMember] });
+    list.mockResolvedValueOnce({ ok: true, value: [newMember, newMember] });
+    list.mockResolvedValueOnce({ ok: true, value: [oldMember, newMember] });
+    render(<PortalFixture service={service} />);
+    const remove = await screen.findByRole('button', { name: 'Remove access' });
+    const add = screen.getByRole('button', { name: 'Add team member' });
+    fireEvent.change(screen.getByLabelText('Team member email'), {
+      target: { value: newMember.email },
+    });
+    fireEvent.click(add);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      translations.en.team.loadMembersError,
+    );
+    expect(screen.getByText(oldMember.email)).toBeInTheDocument();
+    expect(screen.queryByText(newMember.email)).not.toBeInTheDocument();
+    expect(remove).toBeDisabled();
+    expect(add).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      translations.en.team.addMemberSuccess,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(newMember.email)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(add).toBeEnabled();
+    expect(addTeamMember).toHaveBeenCalledOnce();
   });
 });
