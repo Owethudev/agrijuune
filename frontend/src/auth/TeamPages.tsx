@@ -1,9 +1,11 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
+  type RefCallback,
   type RefObject,
 } from 'react';
 import type { TeamCopy } from '../content/translations';
@@ -57,6 +59,31 @@ function getAuthError(copy: TeamCopy, error?: string) {
   return copy.authError;
 }
 
+// Capture focus just before React removes a session-dependent control.
+// Do not move focus during ordinary background refreshes or if the visitor
+// has already moved elsewhere.
+function useSessionControlFocus(
+  headingRef: RefObject<HTMLHeadingElement | null>,
+) {
+  const lostFocus = useRef(false);
+  const captureControl = useCallback<RefCallback<HTMLElement>>((node) => {
+    if (!node) return;
+    return () => {
+      if (node.contains(document.activeElement)) lostFocus.current = true;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!lostFocus.current) return;
+    lostFocus.current = false;
+    if (document.activeElement === document.body) {
+      headingRef.current?.focus({ preventScroll: true });
+    }
+  });
+
+  return captureControl;
+}
+
 export function TeamSignInPage({
   copy,
   headingRef,
@@ -69,6 +96,7 @@ export function TeamSignInPage({
     signingOut: sessionSigningOut,
     state,
   } = useTeamAuth();
+  const captureControl = useSessionControlFocus(headingRef);
   const [mode, setMode] = useState<SignInMode>(getInitialSignInMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -327,7 +355,11 @@ export function TeamSignInPage({
           </form>
         ) : mode === 'set-password' ? (
           state.status === 'authenticated' ? (
-            <form className="team-form" onSubmit={handlePasswordUpdate}>
+            <form
+              ref={captureControl}
+              className="team-form"
+              onSubmit={handlePasswordUpdate}
+            >
               <label htmlFor="team-new-password">{copy.passwordLabel}</label>
               <input
                 id="team-new-password"
@@ -376,6 +408,7 @@ export function TeamSignInPage({
               <button
                 className="button button--secondary"
                 type="button"
+                ref={captureControl}
                 onClick={() => changeMode('request-password')}
                 disabled={
                   submitting ||
@@ -389,6 +422,7 @@ export function TeamSignInPage({
           )
         ) : state.status === 'authenticated' ? (
           <button
+            ref={captureControl}
             className="button button--primary"
             type="button"
             onClick={onAuthenticated}
@@ -397,7 +431,11 @@ export function TeamSignInPage({
           </button>
         ) : (
           <>
-            <form className="team-form" onSubmit={handleSubmit}>
+            <form
+              ref={captureControl}
+              className="team-form"
+              onSubmit={handleSubmit}
+            >
               <label htmlFor="team-email">{copy.emailLabel}</label>
               <input
                 id="team-email"
@@ -438,6 +476,7 @@ export function TeamSignInPage({
                 className="button button--secondary"
                 type="button"
                 disabled={submitting || pendingSignOut}
+                ref={captureControl}
                 onClick={() => void handleSignOutRetry()}
               >
                 {pendingSignOut ? copy.signingOut : copy.signOutButton}
@@ -448,6 +487,7 @@ export function TeamSignInPage({
                 className="button button--secondary"
                 type="button"
                 disabled={submitting || pendingSignOut}
+                ref={captureControl}
                 onClick={() => changeMode('request-password')}
               >
                 {copy.passwordResetLink}
@@ -460,7 +500,13 @@ export function TeamSignInPage({
   );
 }
 
-function TeamMembers({ copy }: { copy: TeamCopy }) {
+function TeamMembers({
+  copy,
+  sectionRef,
+}: {
+  copy: TeamCopy;
+  sectionRef: RefCallback<HTMLElement>;
+}) {
   const { service } = useTeamAuth();
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [email, setEmail] = useState('');
@@ -612,7 +658,11 @@ function TeamMembers({ copy }: { copy: TeamCopy }) {
   }
 
   return (
-    <section className="team-members" aria-labelledby="team-members-heading">
+    <section
+      ref={sectionRef}
+      className="team-members"
+      aria-labelledby="team-members-heading"
+    >
       <h2 id="team-members-heading" ref={membersHeading} tabIndex={-1}>
         {copy.membersTitle}
       </h2>
@@ -696,6 +746,7 @@ export function TeamPortalPage({
   onSignIn,
 }: Omit<TeamPageProps, 'onAuthenticated'> & { onSignIn: () => void }) {
   const { signOut, signingOut: sessionSigningOut, state } = useTeamAuth();
+  const captureControl = useSessionControlFocus(headingRef);
   const [signingOut, setSigningOut] = useState(false);
   const pendingSignOut = signingOut || sessionSigningOut;
   const signOutInFlight = useRef(false);
@@ -734,6 +785,8 @@ export function TeamPortalPage({
 
   const signOutButton = (
     <button
+      key="sign-out"
+      ref={captureControl}
       className="button button--secondary team-sign-out"
       type="button"
       disabled={pendingSignOut}
@@ -758,7 +811,7 @@ export function TeamPortalPage({
     return (
       <section className="team-page container">
         <div className="card team-card">
-          <h1 ref={headingRef} tabIndex={-1}>
+          <h1 key="portal-heading" ref={headingRef} tabIndex={-1}>
             {copy.portalTitle}
           </h1>
           <p role="status" className="team-message">
@@ -768,6 +821,8 @@ export function TeamPortalPage({
             state.status === 'unconfigured' ||
             (state.status === 'error' && state.message === 'access-check')) && (
             <button
+              key="sign-in"
+              ref={captureControl}
               className="button button--primary"
               type="button"
               disabled={pendingSignOut}
@@ -790,12 +845,12 @@ export function TeamPortalPage({
         <p className="page-eyebrow">
           {state.role === 'admin' ? copy.adminRole : copy.teamRole}
         </p>
-        <h1 ref={headingRef} tabIndex={-1}>
+        <h1 key="portal-heading" ref={headingRef} tabIndex={-1}>
           {copy.portalTitle}
         </h1>
         <p className="page-description">{copy.portalDescription}</p>
         {state.role === 'admin' ? (
-          <TeamMembers copy={copy} />
+          <TeamMembers copy={copy} sectionRef={captureControl} />
         ) : (
           <p className="team-message">{copy.teamRole}</p>
         )}

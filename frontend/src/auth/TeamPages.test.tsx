@@ -479,6 +479,139 @@ describe('late team sign-out focus', () => {
   );
 });
 
+describe('background session transition focus', () => {
+  it.each(['en', 'af'] as const)(
+    'restores portal focus when a background sign-out removes a focused control (%s)',
+    async (language) => {
+      const copy = translations[language].team;
+      const { service } = createService('admin', {
+        email: 'fixture@example.test',
+      });
+      let emit!: Parameters<TeamAuthService['onAuthStateChange']>[0];
+      service.onAuthStateChange = (listener) => {
+        emit = listener;
+        return () => {};
+      };
+      render(<PortalFixture service={service} language={language} />);
+      const input = await screen.findByLabelText(copy.memberEmailLabel);
+      input.focus();
+      await act(async () => emit(null));
+      expect(input).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { name: copy.portalTitle }),
+      ).toHaveFocus();
+      expect(
+        screen.getByRole('button', { name: copy.signInButton }),
+      ).toBeEnabled();
+    },
+  );
+
+  it.each(['en', 'af'] as const)(
+    'restores sign-in focus when another tab authenticates (%s)',
+    async (language) => {
+      const copy = translations[language].team;
+      const { service } = createService('team');
+      let emit!: Parameters<TeamAuthService['onAuthStateChange']>[0];
+      service.onAuthStateChange = (listener) => {
+        emit = listener;
+        return () => {};
+      };
+      render(
+        <SignInFixture
+          service={service}
+          language={language}
+          onAuthenticated={vi.fn()}
+        />,
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByRole('button', { name: copy.signInButton }),
+        ).toBeEnabled(),
+      );
+      const password = screen.getByLabelText(copy.passwordLabel);
+      password.focus();
+      await act(async () => emit({ email: 'fixture@example.test' }));
+      expect(password).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { name: copy.signInTitle }),
+      ).toHaveFocus();
+      expect(
+        screen.getByRole('button', { name: copy.portalLinkLabel }),
+      ).toBeEnabled();
+    },
+  );
+
+  it.each(['en', 'af'] as const)(
+    'keeps the portal heading focused when the session changes (%s)',
+    async (language) => {
+      const copy = translations[language].team;
+      const { service } = createService('team', {
+        email: 'fixture@example.test',
+      });
+      let emit!: Parameters<TeamAuthService['onAuthStateChange']>[0];
+      service.onAuthStateChange = (listener) => {
+        emit = listener;
+        return () => {};
+      };
+      render(<PortalFixture service={service} language={language} />);
+      await screen.findByRole('button', { name: copy.signOutButton });
+      const heading = screen.getByRole('heading', { name: copy.portalTitle });
+      heading.focus();
+      await act(async () => emit(null));
+      expect(heading).toHaveFocus();
+    },
+  );
+
+  it.each(['en', 'af'] as const)(
+    'does not steal focus or remove the workspace on a same-account refresh (%s)',
+    async (language) => {
+      const copy = translations[language].team;
+      const { service } = createService('admin', {
+        email: 'fixture@example.test',
+      });
+      let emit!: Parameters<TeamAuthService['onAuthStateChange']>[0];
+      service.onAuthStateChange = (listener) => {
+        emit = listener;
+        return () => {};
+      };
+      render(<PortalFixture service={service} language={language} />);
+      const input = await screen.findByLabelText(copy.memberEmailLabel);
+      input.focus();
+      await act(async () => emit({ email: 'fixture@example.test' }));
+      expect(input).toHaveFocus();
+      expect(input).toBeInTheDocument();
+    },
+  );
+
+  it.each(['en', 'af'] as const)(
+    'leaves focus outside the team portal unchanged when the session ends (%s)',
+    async (language) => {
+      const { service } = createService('admin', {
+        email: 'fixture@example.test',
+      });
+      let emit!: Parameters<TeamAuthService['onAuthStateChange']>[0];
+      service.onAuthStateChange = (listener) => {
+        emit = listener;
+        return () => {};
+      };
+      render(
+        <>
+          <a href="/faq">FAQ fixture link</a>
+          <PortalFixture service={service} language={language} />
+        </>,
+      );
+      const input = await screen.findByLabelText(
+        translations[language].team.memberEmailLabel,
+      );
+      input.focus();
+      const link = screen.getByRole('link', { name: 'FAQ fixture link' });
+      link.focus();
+      await act(async () => emit(null));
+      expect(link).toHaveFocus();
+    },
+  );
+});
+
 describe('team access pages', () => {
   it.each(['en', 'af'] as const)(
     'provides a sign-in recovery path when team access cannot be verified (%s)',
