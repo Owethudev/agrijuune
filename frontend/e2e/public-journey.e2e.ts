@@ -300,6 +300,99 @@ for (const language of ['en', 'af'] as const) {
   }
 }
 
+for (const language of ['en', 'af'] as const) {
+  for (const width of [390, 1280]) {
+    test(`keeps keyboard focus and prevents repeat enquiries while pending (${language}, ${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.addInitScript(
+        (locale) => sessionStorage.setItem('agrijuune:language', locale),
+        language,
+      );
+      let releaseFirst!: () => void;
+      let releaseSecond!: () => void;
+      const first = new Promise<void>((resolve) => {
+        releaseFirst = resolve;
+      });
+      const second = new Promise<void>((resolve) => {
+        releaseSecond = resolve;
+      });
+      const requests: { key: string; body: string | null }[] = [];
+      await page.route('**/api/v1/enquiries', async (route) => {
+        requests.push({
+          key: route.request().headers()['idempotency-key'] ?? '',
+          body: route.request().postData(),
+        });
+        if (requests.length === 1) {
+          await first;
+          await route.fulfill({ status: 503, body: '{}' });
+        } else {
+          await second;
+          await route.fulfill({ status: 200, json: successResponse });
+        }
+      });
+      try {
+        const copy = translations[language].home.interest.form;
+        await page.goto('/#interest');
+        const name = page.getByLabel(copy.contactNameLabel);
+        await name.fill('Synthetic Visitor');
+        await page.getByLabel(copy.emailLabel).fill('visitor@example.test');
+        await page.getByLabel(copy.cellNumberLabel).fill('+27000000000');
+        const service = page.getByRole('checkbox', {
+          name: copy.technologyOptionLabel,
+        });
+        const consent = page.getByRole('checkbox', {
+          name: copy.privacyAcknowledgement,
+        });
+        await service.check();
+        await consent.check();
+        await name.focus();
+        await page.keyboard.press('Enter');
+        const pending = page.getByRole('button', {
+          name: copy.submittingLabel,
+        });
+        await expect(pending).toHaveAttribute('aria-disabled', 'true');
+        await expect.poll(() => requests.length).toBe(1);
+        await expect(name).toBeFocused();
+        await expect(name).not.toBeEditable();
+        await expect(service).toBeDisabled();
+        await expect(consent).toBeDisabled();
+        await page.keyboard.type(' unwanted edit');
+        await expect(name).toHaveValue('Synthetic Visitor');
+        await page.keyboard.press('Enter');
+        await pending.focus();
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Space');
+        await expect(pending).toBeFocused();
+        expect(requests).toHaveLength(1);
+
+        releaseFirst();
+        await expect(page.getByRole('alert')).toHaveText(copy.errorMessage);
+        await expect(name).toBeEditable();
+        await expect(name).toHaveValue('Synthetic Visitor');
+        await expect(service).toBeChecked();
+        const submit = page.getByRole('button', { name: copy.submitLabel });
+        await expect(submit).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(pending).toBeFocused();
+        await expect(pending).toHaveAttribute('aria-disabled', 'true');
+        await page.keyboard.press('Enter');
+        await expect.poll(() => requests.length).toBe(2);
+        releaseSecond();
+        await expect(page.getByRole('status')).toHaveText(copy.successMessage);
+        await expect(submit).toBeFocused();
+        await expect(name).toHaveValue('');
+        expect(requests[0].key).not.toBe('');
+        expect(requests[1]).toEqual(requests[0]);
+      } finally {
+        releaseFirst();
+        releaseSecond();
+      }
+    });
+  }
+}
+
 test('mobile navigation and the language switch remain usable', async ({
   page,
 }) => {
