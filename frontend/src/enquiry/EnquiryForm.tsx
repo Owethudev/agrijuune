@@ -20,11 +20,12 @@ type SubmissionStatus =
 export function EnquiryForm({ copy }: EnquiryFormProps) {
   const [status, setStatus] = useState<SubmissionStatus>('idle');
   const [servicesError, setServicesError] = useState('');
+  const submittingRef = useRef(false);
   const idempotencyKeyRef = useRef<string | null>(null);
   const servicesFieldsetRef = useRef<HTMLFieldSetElement>(null);
 
   function markChanged() {
-    if (status === 'submitting') {
+    if (submittingRef.current) {
       return;
     }
 
@@ -34,7 +35,7 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
 
   async function submitEnquiry(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (status === 'submitting' || !enquiryPrivacyNoticeUrl) {
+    if (submittingRef.current || !enquiryPrivacyNoticeUrl) {
       return;
     }
 
@@ -90,6 +91,7 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
       return;
     }
 
+    submittingRef.current = true;
     idempotencyKeyRef.current = idempotencyKey;
     setStatus('submitting');
 
@@ -102,7 +104,8 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
       form.reset();
     } catch (error) {
       if (!(error instanceof ApiClientError)) {
-        throw error;
+        setStatus('error');
+        return;
       }
 
       const code = error.code;
@@ -119,6 +122,8 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
       } else {
         setStatus('error');
       }
+    } finally {
+      submittingRef.current = false;
     }
   }
 
@@ -145,7 +150,7 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
         autoComplete="name"
         maxLength={120}
         required
-        disabled={status === 'submitting'}
+        readOnly={status === 'submitting'}
         onChange={markChanged}
       />
 
@@ -157,7 +162,7 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
         autoComplete="email"
         maxLength={254}
         required
-        disabled={status === 'submitting'}
+        readOnly={status === 'submitting'}
         onChange={markChanged}
       />
 
@@ -169,7 +174,7 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
         autoComplete="tel"
         maxLength={32}
         required
-        disabled={status === 'submitting'}
+        readOnly={status === 'submitting'}
         onChange={markChanged}
       />
 
@@ -180,7 +185,7 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
         type="text"
         autoComplete="organization"
         maxLength={160}
-        disabled={status === 'submitting'}
+        readOnly={status === 'submitting'}
         onChange={markChanged}
       />
 
@@ -190,7 +195,7 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
         name="farmLocation"
         type="text"
         maxLength={160}
-        disabled={status === 'submitting'}
+        readOnly={status === 'submitting'}
         onChange={markChanged}
       />
 
@@ -200,7 +205,7 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
         name="operationType"
         type="text"
         maxLength={100}
-        disabled={status === 'submitting'}
+        readOnly={status === 'submitting'}
         onChange={markChanged}
       />
 
@@ -214,7 +219,7 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
         min={0}
         max={2147483647}
         step={1}
-        disabled={status === 'submitting'}
+        readOnly={status === 'submitting'}
         onChange={markChanged}
       />
 
@@ -270,7 +275,7 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
         name="additionalMessage"
         maxLength={2000}
         rows={5}
-        disabled={status === 'submitting'}
+        readOnly={status === 'submitting'}
         onChange={markChanged}
       />
 
@@ -318,7 +323,7 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
       <button
         className="button button--accent"
         type="submit"
-        disabled={status === 'submitting'}
+        aria-disabled={status === 'submitting'}
       >
         {status === 'submitting' ? copy.submittingLabel : copy.submitLabel}
       </button>

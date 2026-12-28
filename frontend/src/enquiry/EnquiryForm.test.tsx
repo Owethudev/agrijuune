@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -173,6 +174,81 @@ describe('EnquiryForm', () => {
       );
     },
   );
+
+  it('does not send two requests when two submissions occur before React renders', async () => {
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const fetchMock = vi.fn<typeof fetch>().mockReturnValue(pending);
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('crypto', { randomUUID: () => idempotencyKey });
+    render(<EnquiryForm copy={formCopy} />);
+    fillRequiredFields();
+    const name = screen.getByLabelText(formCopy.contactNameLabel);
+    const form = name.closest('form')!;
+    act(() => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(name).toHaveAttribute('readonly');
+    const submit = screen.getByRole('button', {
+      name: formCopy.submittingLabel,
+    });
+    expect(submit).toHaveAttribute('aria-disabled', 'true');
+    await act(async () => {
+      finish(new Response(null, { status: 503 }));
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      formCopy.errorMessage,
+    );
+    expect(name).not.toHaveAttribute('readonly');
+    expect(name).toHaveValue('Example Contact');
+    expect(submit).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('recovers from an unexpected request rejection without losing the retry key', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(
+        new DOMException('Request interrupted', 'AbortError'),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              enquiryId: '00000000-0000-0000-0000-000000000001',
+              notificationStatus: 'pending',
+            },
+          }),
+          { status: 200 },
+        ),
+      );
+    const randomUUID = vi.fn(() => idempotencyKey);
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('crypto', { randomUUID });
+    render(<EnquiryForm copy={formCopy} />);
+    fillRequiredFields();
+    const name = screen.getByLabelText(formCopy.contactNameLabel);
+    const submit = screen.getByRole('button', { name: formCopy.submitLabel });
+    fireEvent.click(submit);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      formCopy.errorMessage,
+    );
+    expect(name).toHaveValue('Example Contact');
+    expect(name).not.toHaveAttribute('readonly');
+    fireEvent.click(submit);
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      formCopy.successMessage,
+    );
+    expect(randomUUID).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(
+      fetchMock.mock.calls[0]?.[1]?.body,
+    );
+  });
 
   it('requires at least one approved service before making a request', () => {
     const fetchMock = vi.fn<typeof fetch>();
