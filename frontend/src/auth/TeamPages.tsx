@@ -12,6 +12,7 @@ import type { TeamCopy } from '../content/translations';
 import { isTeamAuthCallbackUrl } from '../routing/routes';
 import { initialTeamAuthCallback } from './team-auth-callback';
 import type { TeamMember } from './team-auth';
+import { isTeamMemberList } from './team-member-list';
 import { useTeamAuth } from './team-auth-context';
 import './TeamPages.css';
 
@@ -536,7 +537,7 @@ function TeamMembers({
           return;
         }
 
-        if (result.ok) {
+        if (result.ok && isTeamMemberList(result.value)) {
           setMembers(result.value);
           setError(null);
         } else {
@@ -569,7 +570,7 @@ function TeamMembers({
     try {
       const result = await service.listMembers();
 
-      if (result.ok) {
+      if (result.ok && isTeamMemberList(result.value)) {
         setMembers(result.value);
         setError(null);
       } else {
