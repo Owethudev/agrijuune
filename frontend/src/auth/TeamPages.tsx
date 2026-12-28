@@ -103,6 +103,8 @@ export function TeamSignInPage({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // Claim the form operation synchronously, before React disables the controls.
+  const submissionInFlight = useRef(false);
   const [formError, setFormError] = useState<SignInError | null>(null);
   const [notice, setNotice] = useState<SignInNotice | null>(null);
   const previousMode = useRef(mode);
@@ -139,6 +141,7 @@ export function TeamSignInPage({
   async function handleSignOutRetry() {
     if (
       submitting ||
+      submissionInFlight.current ||
       pendingSignOut ||
       signOutInFlight.current ||
       !signOutFailed
@@ -165,6 +168,8 @@ export function TeamSignInPage({
   }, [headingRef, mode]);
 
   function changeMode(nextMode: SignInMode) {
+    if (submissionInFlight.current || pendingSignOut || signOutInFlight.current)
+      return;
     setPassword('');
     setConfirmPassword('');
     setFormError(null);
@@ -174,7 +179,14 @@ export function TeamSignInPage({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting || pendingSignOut || signOutInFlight.current) return;
+    if (
+      submitting ||
+      submissionInFlight.current ||
+      pendingSignOut ||
+      signOutInFlight.current
+    )
+      return;
+    submissionInFlight.current = true;
     setSubmitting(true);
     setFormError(null);
     setNotice(null);
@@ -190,19 +202,27 @@ export function TeamSignInPage({
     } catch {
       if (activeSignInPage.current) setFormError('authError');
     } finally {
+      submissionInFlight.current = false;
       if (activeSignInPage.current) setSubmitting(false);
     }
   }
 
   async function handlePasswordReset(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting || pendingSignOut) return;
+    if (
+      submitting ||
+      submissionInFlight.current ||
+      pendingSignOut ||
+      signOutInFlight.current
+    )
+      return;
 
     if (!service) {
       setFormError('notConfigured');
       return;
     }
 
+    submissionInFlight.current = true;
     setSubmitting(true);
     setFormError(null);
     setNotice(null);
@@ -221,13 +241,20 @@ export function TeamSignInPage({
     } catch {
       setFormError('passwordResetRequestError');
     } finally {
+      submissionInFlight.current = false;
       setSubmitting(false);
     }
   }
 
   async function handlePasswordUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting || pendingSignOut) return;
+    if (
+      submitting ||
+      submissionInFlight.current ||
+      pendingSignOut ||
+      signOutInFlight.current
+    )
+      return;
 
     if (!service || state.status !== 'authenticated') {
       setFormError('passwordUpdateLinkExpired');
@@ -244,6 +271,7 @@ export function TeamSignInPage({
       return;
     }
 
+    submissionInFlight.current = true;
     setSubmitting(true);
     setFormError(null);
     setNotice(null);
@@ -263,6 +291,7 @@ export function TeamSignInPage({
     } catch {
       setFormError('passwordUpdateError');
     } finally {
+      submissionInFlight.current = false;
       setSubmitting(false);
     }
   }
