@@ -1456,6 +1456,183 @@ describe('team access pages', () => {
     expect(confirm).toHaveValue('a-new-password-12');
   });
 
+  function mountRecovery(language: Language = 'en') {
+    window.history.replaceState(
+      null,
+      '',
+      '/team/sign-in#access_token=test-token&type=recovery',
+    );
+    const fixture = createService('team', { email: 'old@example.test' });
+    let emit!: Parameters<TeamAuthService['onAuthStateChange']>[0];
+    fixture.service.onAuthStateChange = (listener) => {
+      emit = listener;
+      return () => {};
+    };
+    render(
+      <>
+        <a href="/faq">FAQ fixture link</a>
+        <SignInFixture
+          service={fixture.service}
+          language={language}
+          onAuthenticated={vi.fn()}
+        />
+      </>,
+    );
+    return { ...fixture, emit };
+  }
+
+  it.each(['en', 'af'] as const)(
+    'discards recovery credentials when another account signs in (%s)',
+    async (language) => {
+      const f = mountRecovery(language);
+      const copy = translations[language].team;
+      fireEvent.change(await screen.findByLabelText(copy.passwordLabel), {
+        target: { value: 'old-fixture-password' },
+      });
+      fireEvent.change(screen.getByLabelText(copy.confirmPasswordLabel), {
+        target: { value: 'old-fixture-password' },
+      });
+      await act(async () => f.emit({ email: 'new@example.test' }));
+      expect(
+        screen.queryByLabelText(copy.confirmPasswordLabel),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: copy.portalLinkLabel }),
+      ).toBeEnabled();
+      expect(f.updatePassword).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([true, false])(
+    'preserves focus ownership when recovery is invalidated (focus inside: %s)',
+    async (inside) => {
+      const f = mountRecovery();
+      const password = await screen.findByLabelText('Password');
+      const link = screen.getByRole('link', { name: 'FAQ fixture link' });
+      (inside ? password : link).focus();
+      await act(async () => f.emit({ email: 'new@example.test' }));
+      expect(
+        screen.getByRole('button', { name: 'Open team portal' }),
+      ).toBeEnabled();
+      expect(
+        inside ? screen.getByRole('heading', { name: 'Team sign in' }) : link,
+      ).toHaveFocus();
+    },
+  );
+
+  it('discards recovery credentials after the session ends, even if the same member returns', async () => {
+    const f = mountRecovery();
+    fireEvent.change(await screen.findByLabelText('Password'), {
+      target: { value: 'old-fixture-password' },
+    });
+    fireEvent.change(screen.getByLabelText('Confirm new password'), {
+      target: { value: 'old-fixture-password' },
+    });
+    await act(async () => f.emit(null));
+    expect(screen.getByLabelText('Password')).toHaveValue('');
+    expect(
+      screen.queryByLabelText('Confirm new password'),
+    ).not.toBeInTheDocument();
+    await act(async () => f.emit({ email: 'old@example.test' }));
+    expect(
+      screen.getByRole('button', { name: 'Open team portal' }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByLabelText('Confirm new password'),
+    ).not.toBeInTheDocument();
+    expect(f.updatePassword).not.toHaveBeenCalled();
+  });
+
+  it.each(['success', 'failure', 'rejection'] as const)(
+    'ignores obsolete password update feedback (%s) after an account switch',
+    async (outcome) => {
+      const f = mountRecovery();
+      let complete!: (
+        value: Awaited<ReturnType<TeamAuthService['updatePassword']>>,
+      ) => void;
+      let fail!: (error: Error) => void;
+      f.updatePassword.mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          complete = resolve;
+          fail = reject;
+        }),
+      );
+      fireEvent.change(await screen.findByLabelText('Password'), {
+        target: { value: 'old-fixture-password' },
+      });
+      fireEvent.change(screen.getByLabelText('Confirm new password'), {
+        target: { value: 'old-fixture-password' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Save password' }));
+      expect(f.updatePassword).toHaveBeenCalledOnce();
+      await act(async () => f.emit({ email: 'new@example.test' }));
+      await act(async () => {
+        if (outcome === 'rejection') fail(new Error('fixture network failure'));
+        else
+          complete(
+            outcome === 'success' ? { ok: true, value: null } : { ok: false },
+          );
+      });
+      expect(
+        screen.getByRole('button', { name: 'Open team portal' }),
+      ).toBeEnabled();
+      expect(
+        screen.queryByLabelText('Confirm new password'),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(translations.en.team.passwordUpdateSuccess),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(translations.en.team.passwordUpdateError),
+      ).not.toBeInTheDocument();
+      expect(f.updatePassword).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('preserves the recovery draft and normal success on a same-account refresh', async () => {
+    const f = mountRecovery();
+    const password = await screen.findByLabelText('Password');
+    const confirm = screen.getByLabelText('Confirm new password');
+    fireEvent.change(password, { target: { value: 'same-fixture-password' } });
+    fireEvent.change(confirm, { target: { value: 'same-fixture-password' } });
+    password.focus();
+    await act(async () => f.emit({ email: 'OLD@example.test' }));
+    expect(password).toHaveFocus();
+    expect(password).toHaveValue('same-fixture-password');
+    expect(confirm).toHaveValue('same-fixture-password');
+    f.updatePassword.mockImplementationOnce(async () => {
+      f.emit({ email: 'old@example.test' });
+      return { ok: true, value: null };
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save password' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      translations.en.team.passwordUpdateSuccess,
+    );
+    expect(f.updatePassword).toHaveBeenCalledOnce();
+  });
+
+  it('clears the previous account password receipt when a newer member arrives', async () => {
+    const f = mountRecovery();
+    fireEvent.change(await screen.findByLabelText('Password'), {
+      target: { value: 'old-fixture-password' },
+    });
+    fireEvent.change(screen.getByLabelText('Confirm new password'), {
+      target: { value: 'old-fixture-password' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save password' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      translations.en.team.passwordUpdateSuccess,
+    );
+    await act(async () => f.emit({ email: 'new@example.test' }));
+    expect(
+      screen.queryByText(translations.en.team.passwordUpdateSuccess),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Open team portal' }),
+    ).toBeEnabled();
+    expect(f.updatePassword).toHaveBeenCalledOnce();
+  });
+
   it('sends a generic password reset request for the normalized email', async () => {
     const { service, requestPasswordReset } = createService(null);
 
