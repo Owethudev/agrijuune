@@ -220,6 +220,13 @@ export function TeamAuthProvider({
 
   const [signingOut, setSigningOut] = useState(false);
   const signOutInFlight = useRef<Promise<boolean> | null>(null);
+  // Explicit sign-in and the SDK session listener must share one ordering.
+  // A late verification cannot restore a superseded account or sign it out.
+  const authOrder = useRef({
+    revision: 0,
+    signInAttempt: 0,
+    lastEventEmail: null as string | null,
+  });
 
   useEffect(() => {
     const authService = service;
@@ -227,10 +234,11 @@ export function TeamAuthProvider({
       return;
     }
 
+    const order = authOrder.current;
     let active = true;
-    let revision = 0;
     let pendingDenial: { revision: number } | null = null;
-    const isCurrent = (expected: number) => active && expected === revision;
+    const isCurrent = (expected: number) =>
+      active && expected === order.revision;
     // Preserve an already verified view for same-account refreshes, but
     // never display the previous account's role during a new role check.
     const markChecking = (email: string) => {
@@ -290,10 +298,11 @@ export function TeamAuthProvider({
       }
     }
 
-    const initialRevision = revision;
+    const initialRevision = order.revision;
     const unsubscribe = authService.onAuthStateChange((session) => {
       if (!active) return;
-      const expected = ++revision;
+      const expected = ++order.revision;
+      order.lastEventEmail = session?.email?.trim().toLowerCase() ?? null;
       if (!session?.email) {
         if (pendingDenial?.revision === expected - 1) {
           pendingDenial.revision = expected;
@@ -331,6 +340,8 @@ export function TeamAuthProvider({
 
     return () => {
       active = false;
+      order.revision++;
+      order.signInAttempt++;
       unsubscribe();
     };
   }, [service]);
@@ -338,6 +349,27 @@ export function TeamAuthProvider({
   async function signIn(email: string, password: string) {
     if (!service) {
       setState({ status: 'unconfigured' });
+      return false;
+    }
+
+    const order = authOrder.current;
+    const attempt = ++order.signInAttempt;
+    let expected = ++order.revision;
+    const isLatestAttempt = () => attempt === order.signInAttempt;
+    const isCurrent = () => isLatestAttempt() && expected === order.revision;
+
+    async function failWithSignOut(fallback: SignOutFailureState) {
+      if (!isCurrent() || !service) return false;
+      const nextState = await signOutWithFallback(service, fallback);
+      // The SDK may emit SIGNED_OUT during this request. Do not overwrite an
+      // intervening account even if this fallback eventually completes.
+      if (
+        isLatestAttempt() &&
+        (order.revision === expected ||
+          (order.revision === expected + 1 && order.lastEventEmail === null))
+      ) {
+        setState(nextState);
+      }
       return false;
     }
 
@@ -349,42 +381,40 @@ export function TeamAuthProvider({
         password,
       );
 
+      if (!isLatestAttempt()) return false;
+
       if (!signInResult.ok) {
-        setState({ status: 'signed-out', message: 'invalid-credentials' });
+        if (isCurrent())
+          setState({ status: 'signed-out', message: 'invalid-credentials' });
         return false;
       }
 
       if (!signInResult.value.email) {
-        setState(
-          await signOutWithFallback(service, {
-            status: 'signed-out',
-            message: 'invalid-credentials',
-          }),
-        );
-        return false;
+        return failWithSignOut({
+          status: 'signed-out',
+          message: 'invalid-credentials',
+        });
       }
 
       const normalizedEmail = signInResult.value.email.trim().toLowerCase();
+      // SIGNED_IN may be emitted before signInWithPassword resolves. Accept
+      // that event for this account, not a later sign-out or different account.
+      if (!isCurrent() && order.lastEventEmail !== normalizedEmail)
+        return false;
+      expected = ++order.revision;
       const roleResult = await service.getRole(normalizedEmail);
 
+      if (!isCurrent()) return false;
+
       if (!roleResult.ok) {
-        setState(
-          await signOutWithFallback(service, {
-            status: 'error',
-            message: 'access-check',
-          }),
-        );
-        return false;
+        return failWithSignOut({ status: 'error', message: 'access-check' });
       }
 
       if (!roleResult.value) {
-        setState(
-          await signOutWithFallback(service, {
-            status: 'signed-out',
-            message: 'access-denied',
-          }),
-        );
-        return false;
+        return failWithSignOut({
+          status: 'signed-out',
+          message: 'access-denied',
+        });
       }
 
       setState({
@@ -394,13 +424,10 @@ export function TeamAuthProvider({
       });
       return true;
     } catch {
-      setState(
-        await signOutWithFallback(service, {
-          status: 'signed-out',
-          message: 'invalid-credentials',
-        }),
-      );
-      return false;
+      return failWithSignOut({
+        status: 'signed-out',
+        message: 'invalid-credentials',
+      });
     }
   }
 
@@ -412,6 +439,9 @@ export function TeamAuthProvider({
       return false;
     }
 
+    // A deliberate sign-out also supersedes pending sign-in checks.
+    authOrder.current.revision++;
+    authOrder.current.signInAttempt++;
     setSigningOut(true);
     const request = (async () => {
       try {

@@ -226,6 +226,212 @@ describe('team session ordering', () => {
     };
   }
 
+  it.each(['admin', null, 'failed', 'rejected'] as const)(
+    'ignores an explicit sign-in role result (%s) when a different account has signed in',
+    async (role) => {
+      const f = sessionFixture();
+      f.service.signIn = async () => ({
+        ok: true,
+        value: { email: 'old@example.test' },
+      });
+      const { result } = f.mount();
+      await act(async () => f.startup.resolve({ ok: true, value: null }));
+      let signingIn!: Promise<boolean>;
+      await act(async () => {
+        signingIn = result.current.signIn(
+          'old@example.test',
+          'fixture-password',
+        );
+      });
+      expect(f.service.getRole).toHaveBeenCalledWith('old@example.test');
+      await act(async () => {
+        f.emit('new@example.test');
+        f.newRole.resolve({ ok: true, value: 'team' });
+      });
+      await act(async () => {
+        if (role === 'rejected')
+          f.oldRole.reject(new Error('fixture role failure'));
+        else
+          f.oldRole.resolve(
+            role === 'failed' ? { ok: false } : { ok: true, value: role },
+          );
+        expect(await signingIn).toBe(false);
+      });
+      expect(f.signOut).not.toHaveBeenCalled();
+      expect(result.current.state).toEqual({
+        status: 'authenticated',
+        email: 'new@example.test',
+        role: 'team',
+      });
+    },
+  );
+
+  it('does not restore the explicit sign-in role after a newer signed-out event', async () => {
+    const f = sessionFixture();
+    f.service.signIn = async () => ({
+      ok: true,
+      value: { email: 'old@example.test' },
+    });
+    const { result } = f.mount();
+    await act(async () => f.startup.resolve({ ok: true, value: null }));
+    let signingIn!: Promise<boolean>;
+    await act(async () => {
+      signingIn = result.current.signIn('old@example.test', 'fixture-password');
+    });
+    act(() => f.emit(null));
+    await act(async () => {
+      f.oldRole.resolve({ ok: true, value: 'admin' });
+      expect(await signingIn).toBe(false);
+    });
+    expect(result.current.state).toEqual({ status: 'signed-out' });
+  });
+
+  it('accepts the ordinary SIGNED_IN event before the credential request resolves', async () => {
+    const f = sessionFixture();
+    let finish!: () => void;
+    f.service.signIn = () =>
+      new Promise((resolve) => {
+        finish = () =>
+          resolve({ ok: true, value: { email: 'old@example.test' } });
+      });
+    const { result } = f.mount();
+    await act(async () => f.startup.resolve({ ok: true, value: null }));
+    let signingIn!: Promise<boolean>;
+    await act(async () => {
+      signingIn = result.current.signIn('old@example.test', 'fixture-password');
+    });
+    await act(async () => f.emit('OLD@example.test'));
+    await act(async () => {
+      finish();
+      f.oldRole.resolve({ ok: true, value: 'team' });
+      expect(await signingIn).toBe(true);
+    });
+    expect(result.current.state).toEqual({
+      status: 'authenticated',
+      email: 'old@example.test',
+      role: 'team',
+    });
+  });
+
+  it('does not let the earlier SDK role check overwrite a later explicit verification', async () => {
+    const f = sessionFixture();
+    let finish!: () => void;
+    f.service.signIn = () =>
+      new Promise((resolve) => {
+        finish = () =>
+          resolve({ ok: true, value: { email: 'old@example.test' } });
+      });
+    f.service.getRole = vi
+      .fn<TeamAuthService['getRole']>()
+      .mockReturnValueOnce(f.oldRole.promise)
+      .mockReturnValueOnce(f.newRole.promise);
+    const { result } = f.mount();
+    await act(async () => f.startup.resolve({ ok: true, value: null }));
+    let signingIn!: Promise<boolean>;
+    await act(async () => {
+      signingIn = result.current.signIn('old@example.test', 'fixture-password');
+    });
+    await act(async () => f.emit('old@example.test'));
+    expect(f.service.getRole).toHaveBeenCalledOnce();
+    await act(async () => {
+      finish();
+      f.newRole.resolve({ ok: true, value: 'team' });
+      expect(await signingIn).toBe(true);
+    });
+    await act(async () => f.oldRole.resolve({ ok: true, value: 'admin' }));
+    expect(result.current.state).toEqual({
+      status: 'authenticated',
+      email: 'old@example.test',
+      role: 'team',
+    });
+  });
+
+  it('ignores a late credential response after another account is verified', async () => {
+    const f = sessionFixture();
+    let finish!: () => void;
+    f.service.signIn = () =>
+      new Promise((resolve) => {
+        finish = () =>
+          resolve({ ok: true, value: { email: 'old@example.test' } });
+      });
+    const { result } = f.mount();
+    await act(async () => f.startup.resolve({ ok: true, value: null }));
+    let signingIn!: Promise<boolean>;
+    await act(async () => {
+      signingIn = result.current.signIn('old@example.test', 'fixture-password');
+    });
+    await act(async () => {
+      f.emit('new@example.test');
+      f.newRole.resolve({ ok: true, value: 'team' });
+    });
+    await act(async () => {
+      finish();
+      f.oldRole.resolve({ ok: true, value: 'admin' });
+      expect(await signingIn).toBe(false);
+    });
+    expect(f.service.getRole).not.toHaveBeenCalledWith('old@example.test');
+    expect(result.current.state).toEqual({
+      status: 'authenticated',
+      email: 'new@example.test',
+      role: 'team',
+    });
+  });
+
+  it('prefers a newer same-account role check over an explicit sign-in result', async () => {
+    const f = sessionFixture();
+    f.service.signIn = async () => ({
+      ok: true,
+      value: { email: 'old@example.test' },
+    });
+    const { result } = f.mount();
+    await act(async () => f.startup.resolve({ ok: true, value: null }));
+    let signingIn!: Promise<boolean>;
+    await act(async () => {
+      signingIn = result.current.signIn('old@example.test', 'fixture-password');
+    });
+    f.service.getRole = () => f.newRole.promise;
+    await act(async () => {
+      f.emit('old@example.test');
+      f.newRole.resolve({ ok: true, value: 'team' });
+    });
+    await act(async () => {
+      f.oldRole.resolve({ ok: true, value: 'admin' });
+      expect(await signingIn).toBe(false);
+    });
+    expect(result.current.state).toEqual({
+      status: 'authenticated',
+      email: 'old@example.test',
+      role: 'team',
+    });
+  });
+
+  it('retains ordinary explicit access-denied feedback when sign-out emits its own event', async () => {
+    const f = sessionFixture();
+    f.service.signIn = async () => ({
+      ok: true,
+      value: { email: 'old@example.test' },
+    });
+    f.signOut.mockImplementationOnce(async () => {
+      f.emit(null);
+      return { ok: true, value: null };
+    });
+    const { result } = f.mount();
+    await act(async () => f.startup.resolve({ ok: true, value: null }));
+    let signingIn!: Promise<boolean>;
+    await act(async () => {
+      signingIn = result.current.signIn('old@example.test', 'fixture-password');
+    });
+    await act(async () => {
+      f.oldRole.resolve({ ok: true, value: null });
+      expect(await signingIn).toBe(false);
+    });
+    expect(result.current.state).toEqual({
+      status: 'signed-out',
+      message: 'access-denied',
+    });
+    expect(f.signOut).toHaveBeenCalledOnce();
+  });
+
   it('ignores the initial session after a newer signed-out event', async () => {
     const f = sessionFixture();
     const { result } = f.mount();
