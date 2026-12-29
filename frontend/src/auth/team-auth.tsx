@@ -439,13 +439,23 @@ export function TeamAuthProvider({
       return false;
     }
 
-    // A deliberate sign-out also supersedes pending sign-in checks.
-    authOrder.current.revision++;
-    authOrder.current.signInAttempt++;
+    // A deliberate sign-out supersedes pending sign-in checks. Its result
+    // belongs only to this operation or its own immediate signed-out event.
+    // A newer session or explicit sign-in must keep ownership of the view.
+    const order = authOrder.current;
+    const expected = ++order.revision;
+    const attempt = ++order.signInAttempt;
+    const isCurrent = () =>
+      order.signInAttempt === attempt &&
+      (order.revision === expected ||
+        (order.revision === expected + 1 && order.lastEventEmail === null));
+
     setSigningOut(true);
     const request = (async () => {
       try {
         const result = await service.signOut();
+
+        if (!isCurrent()) return false;
 
         if (result.ok) {
           setState({ status: 'signed-out' });
@@ -455,7 +465,7 @@ export function TeamAuthProvider({
         setState({ status: 'error', message: 'sign-out' });
         return false;
       } catch {
-        setState({ status: 'error', message: 'sign-out' });
+        if (isCurrent()) setState({ status: 'error', message: 'sign-out' });
         return false;
       }
     })();

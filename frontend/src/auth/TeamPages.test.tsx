@@ -556,6 +556,118 @@ describe('team session ordering', () => {
     });
   });
 
+  it.each(['success', 'failure', 'rejection'] as const)(
+    'ignores an explicit sign-out completion (%s) after a newer account arrives',
+    async (outcome) => {
+      const f = sessionFixture();
+      let finish!: (
+        value: Awaited<ReturnType<TeamAuthService['signOut']>>,
+      ) => void;
+      let fail!: (error: Error) => void;
+      f.signOut.mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          finish = resolve;
+          fail = reject;
+        }),
+      );
+      const { result } = f.mount();
+      await act(async () => {
+        f.startup.resolve({ ok: true, value: { email: 'old@example.test' } });
+        f.oldRole.resolve({ ok: true, value: 'admin' });
+      });
+      let signingOut!: Promise<boolean>;
+      act(() => {
+        signingOut = result.current.signOut();
+      });
+      expect(result.current.signingOut).toBe(true);
+      await act(async () => {
+        f.emit(null);
+        f.emit('new@example.test');
+        f.newRole.resolve({ ok: true, value: 'team' });
+      });
+      await act(async () => {
+        if (outcome === 'rejection') fail(new Error('fixture network failure'));
+        else
+          finish(
+            outcome === 'success' ? { ok: true, value: null } : { ok: false },
+          );
+        expect(await signingOut).toBe(false);
+      });
+      expect(result.current.state).toEqual({
+        status: 'authenticated',
+        email: 'new@example.test',
+        role: 'team',
+      });
+      expect(result.current.signingOut).toBe(false);
+      await act(async () => {
+        expect(await result.current.signOut()).toBe(true);
+      });
+      expect(f.signOut).toHaveBeenCalledTimes(2);
+      expect(result.current.state.status).toBe('signed-out');
+    },
+  );
+
+  it.each([true, false])(
+    'handles the ordinary explicit sign-out event (confirmed: %s)',
+    async (confirmed) => {
+      const f = sessionFixture();
+      f.signOut.mockImplementationOnce(async () => {
+        f.emit(null);
+        return confirmed ? { ok: true, value: null } : { ok: false };
+      });
+      const { result } = f.mount();
+      await act(async () => {
+        f.startup.resolve({ ok: true, value: { email: 'old@example.test' } });
+        f.oldRole.resolve({ ok: true, value: 'admin' });
+      });
+      await act(async () => {
+        expect(await result.current.signOut()).toBe(confirmed);
+      });
+      expect(result.current.state).toEqual(
+        confirmed
+          ? { status: 'signed-out' }
+          : { status: 'error', message: 'sign-out' },
+      );
+      expect(result.current.signingOut).toBe(false);
+    },
+  );
+
+  it('does not erase a newer explicit sign-in without a session event', async () => {
+    const f = sessionFixture();
+    let finish!: (
+      value: Awaited<ReturnType<TeamAuthService['signOut']>>,
+    ) => void;
+    f.signOut.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const { result } = f.mount();
+    await act(async () => {
+      f.startup.resolve({ ok: true, value: { email: 'old@example.test' } });
+      f.oldRole.resolve({ ok: true, value: 'admin' });
+    });
+    let leaving!: Promise<boolean>;
+    act(() => {
+      leaving = result.current.signOut();
+    });
+    await act(async () => {
+      f.newRole.resolve({ ok: true, value: 'team' });
+      expect(
+        await result.current.signIn('member@example.test', 'fixture-password'),
+      ).toBe(true);
+    });
+    await act(async () => {
+      finish({ ok: true, value: null });
+      expect(await leaving).toBe(false);
+    });
+    expect(result.current.state).toEqual({
+      status: 'authenticated',
+      email: 'member@example.test',
+      role: 'team',
+    });
+  });
+
   it('ignores a denied account sign-out completion after a newer session event', async () => {
     const f = sessionFixture();
     let finish!: (
