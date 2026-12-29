@@ -550,6 +550,15 @@ function TeamMembers({
   const listUnavailable = error === 'loadMembersError';
   const changesLocked = busy || listUnavailable;
   const membersHeading = useRef<HTMLHeadingElement>(null);
+  // A completed request may outlive this admin view (for example after sign-out).
+  // Never start another member request from a view that is no longer mounted.
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -593,6 +602,7 @@ function TeamMembers({
   }, [service]);
 
   async function refreshMembers() {
+    if (!mounted.current) return;
     if (!service) {
       setError('loadMembersError');
       return;
@@ -601,6 +611,7 @@ function TeamMembers({
     try {
       const result = await service.listMembers();
 
+      if (!mounted.current) return;
       if (result.ok && isTeamMemberList(result.value)) {
         setMembers(result.value);
         setError(null);
@@ -608,7 +619,7 @@ function TeamMembers({
         setError('loadMembersError');
       }
     } catch {
-      setError('loadMembersError');
+      if (mounted.current) setError('loadMembersError');
     }
   }
 
@@ -622,7 +633,7 @@ function TeamMembers({
       await refreshMembers();
     } finally {
       operationInFlight.current = false;
-      setSubmitting(false);
+      if (mounted.current) setSubmitting(false);
     }
   }
 
@@ -643,6 +654,7 @@ function TeamMembers({
     try {
       const result = await service.addTeamMember(email.trim().toLowerCase());
 
+      if (!mounted.current) return;
       if (!result.ok) {
         setError(
           result.code === '23505' ? 'memberExistsError' : 'addMemberError',
@@ -654,10 +666,10 @@ function TeamMembers({
       setNotice('addMemberSuccess');
       await refreshMembers();
     } catch {
-      setError('addMemberError');
+      if (mounted.current) setError('addMemberError');
     } finally {
       operationInFlight.current = false;
-      setSubmitting(false);
+      if (mounted.current) setSubmitting(false);
     }
   }
 
@@ -681,6 +693,7 @@ function TeamMembers({
     try {
       const result = await service.removeTeamMember(memberEmail);
 
+      if (!mounted.current) return;
       if (!result.ok) {
         setError('removeMemberError');
         return;
@@ -689,10 +702,10 @@ function TeamMembers({
       setNotice(null);
       await refreshMembers();
     } catch {
-      setError('removeMemberError');
+      if (mounted.current) setError('removeMemberError');
     } finally {
       operationInFlight.current = false;
-      setSubmitting(false);
+      if (mounted.current) setSubmitting(false);
     }
   }
 
@@ -889,7 +902,11 @@ export function TeamPortalPage({
         </h1>
         <p className="page-description">{copy.portalDescription}</p>
         {state.role === 'admin' ? (
-          <TeamMembers copy={copy} sectionRef={captureControl} />
+          <TeamMembers
+            key={state.email}
+            copy={copy}
+            sectionRef={captureControl}
+          />
         ) : (
           <p className="team-message">{copy.teamRole}</p>
         )}

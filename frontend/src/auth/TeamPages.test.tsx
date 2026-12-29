@@ -1685,6 +1685,143 @@ describe('team access pages', () => {
     ).toBeEnabled();
   });
 
+  it.each(['add', 'remove'] as const)(
+    'does not refresh the team list after signing out during a pending %s',
+    async (operation) => {
+      const { service, addTeamMember } = createService('admin', {
+        email: 'admin@example.test',
+      });
+      const list = vi.mocked(service.listMembers);
+      list.mockResolvedValue({
+        ok: true,
+        value: [
+          {
+            email: 'member@example.test',
+            role: 'team',
+            created_at: '2026-01-01',
+          },
+        ],
+      });
+      let finish!: () => void;
+      const pending = new Promise<
+        Awaited<ReturnType<TeamAuthService['addTeamMember']>>
+      >((resolve) => {
+        finish = () => resolve({ ok: true, value: null });
+      });
+      addTeamMember.mockReturnValue(pending);
+      const remove = vi
+        .spyOn(service, 'removeTeamMember')
+        .mockReturnValue(pending);
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      try {
+        render(<PortalFixture service={service} />);
+        const removeButton = await screen.findByRole('button', {
+          name: translations.en.team.removeMemberButton,
+        });
+        const addButton = screen.getByRole('button', {
+          name: translations.en.team.addMemberButton,
+        });
+        if (operation === 'add') {
+          fireEvent.change(
+            screen.getByLabelText(translations.en.team.memberEmailLabel),
+            { target: { value: 'new@example.test' } },
+          );
+          fireEvent.click(addButton);
+          expect(addTeamMember).toHaveBeenCalledOnce();
+        } else {
+          fireEvent.click(removeButton);
+          expect(remove).toHaveBeenCalledOnce();
+        }
+        fireEvent.click(
+          screen.getByRole('button', {
+            name: translations.en.team.signOutButton,
+          }),
+        );
+        expect(
+          await screen.findByRole('button', {
+            name: translations.en.team.signInButton,
+          }),
+        ).toBeVisible();
+        await act(async () => finish());
+        expect(list).toHaveBeenCalledOnce();
+        expect(
+          screen.queryByRole('heading', {
+            name: translations.en.team.membersTitle,
+          }),
+        ).not.toBeInTheDocument();
+      } finally {
+        confirm.mockRestore();
+      }
+    },
+  );
+
+  it('does not refresh the new administrator list when a former administrator request completes', async () => {
+    const { service, addTeamMember } = createService('admin', {
+      email: 'first-admin@example.test',
+    });
+    let changeSession!: Parameters<TeamAuthService['onAuthStateChange']>[0];
+    service.onAuthStateChange = (listener) => {
+      changeSession = listener;
+      return () => {};
+    };
+    const list = vi.mocked(service.listMembers);
+    list
+      .mockResolvedValueOnce({
+        ok: true,
+        value: [
+          { email: 'old@example.test', role: 'team', created_at: '2026-01-01' },
+        ],
+      })
+      .mockResolvedValue({
+        ok: true,
+        value: [
+          {
+            email: 'current@example.test',
+            role: 'team',
+            created_at: '2026-01-01',
+          },
+        ],
+      });
+    let finish!: () => void;
+    addTeamMember.mockReturnValue(
+      new Promise((resolve) => {
+        finish = () => resolve({ ok: true, value: null });
+      }),
+    );
+    render(<PortalFixture service={service} />);
+    expect(await screen.findByText('old@example.test')).toBeVisible();
+    fireEvent.change(
+      screen.getByLabelText(translations.en.team.memberEmailLabel),
+      {
+        target: { value: 'pending@example.test' },
+      },
+    );
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: translations.en.team.addMemberButton,
+      }),
+    );
+    expect(addTeamMember).toHaveBeenCalledOnce();
+    await act(async () =>
+      changeSession({ email: 'second-admin@example.test' }),
+    );
+    expect(await screen.findByText('current@example.test')).toBeVisible();
+    expect(screen.queryByText('old@example.test')).not.toBeInTheDocument();
+    expect(
+      screen.getByLabelText(translations.en.team.memberEmailLabel),
+    ).toHaveValue('');
+    await act(async () => finish());
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(
+      screen.getByRole('button', {
+        name: translations.en.team.addMemberButton,
+      }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByText(translations.en.team.addMemberSuccess),
+    ).not.toBeInTheDocument();
+  });
+
   it('keeps a pending member add in the chosen language without starting an extra list request', async () => {
     const { service, addTeamMember } = createService('admin', {
       email: 'admin@example.test',
