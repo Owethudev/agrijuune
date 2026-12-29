@@ -108,6 +108,7 @@ export function TeamSignInPage({
   const [formError, setFormError] = useState<SignInError | null>(null);
   const [notice, setNotice] = useState<SignInNotice | null>(null);
   const previousMode = useRef(mode);
+  const focusRequestedForModeChange = useRef(false);
   const [signingOut, setSigningOut] = useState(false);
   const pendingSignOut = signingOut || sessionSigningOut;
   const signOutInFlight = useRef(false);
@@ -115,6 +116,28 @@ export function TeamSignInPage({
   const activeSignInPage = useRef(false);
   const signOutFailed =
     state.status === 'error' && state.message === 'sign-out';
+  const authenticatedEmail =
+    state.status === 'authenticated' ? state.email : null;
+  const [recoveryEmail, setRecoveryEmail] = useState<string | null>(null);
+  const recoveryRevision = useRef(0);
+
+  // Bind recovery to the first verified account that owns this form. A
+  // different or ended session must not inherit its password draft or receipt.
+  // Adjust during render so an obsolete form never reaches the screen.
+  if (mode === 'set-password' && !recoveryEmail && authenticatedEmail) {
+    setRecoveryEmail(authenticatedEmail);
+  } else if (recoveryEmail && recoveryEmail !== authenticatedEmail) {
+    setRecoveryEmail(null);
+    if (mode === 'set-password') setMode('sign-in');
+    setPassword('');
+    setConfirmPassword('');
+    setFormError(null);
+    setNotice(null);
+  }
+
+  useLayoutEffect(() => {
+    recoveryRevision.current++;
+  }, [mode, authenticatedEmail, service]);
 
   useLayoutEffect(() => {
     activeSignInPage.current = true;
@@ -163,7 +186,10 @@ export function TeamSignInPage({
   useEffect(() => {
     if (previousMode.current !== mode) {
       previousMode.current = mode;
-      headingRef.current?.focus();
+      // Explicit form transitions focus the heading. Background session
+      // changes instead let captureControl restore focus only if it was lost.
+      if (focusRequestedForModeChange.current) headingRef.current?.focus();
+      focusRequestedForModeChange.current = false;
     }
   }, [headingRef, mode]);
 
@@ -174,6 +200,7 @@ export function TeamSignInPage({
     setConfirmPassword('');
     setFormError(null);
     setNotice(null);
+    focusRequestedForModeChange.current = true;
     setMode(nextMode);
   }
 
@@ -276,8 +303,14 @@ export function TeamSignInPage({
     setFormError(null);
     setNotice(null);
 
+    const revision = recoveryRevision.current;
+    const isCurrent = () =>
+      activeSignInPage.current && recoveryRevision.current === revision;
+
     try {
       const result = await service.updatePassword(password);
+
+      if (!isCurrent()) return;
 
       if (!result.ok) {
         setFormError('passwordUpdateError');
@@ -286,13 +319,14 @@ export function TeamSignInPage({
 
       setPassword('');
       setConfirmPassword('');
+      focusRequestedForModeChange.current = true;
       setMode('sign-in');
       setNotice('passwordUpdateSuccess');
     } catch {
-      setFormError('passwordUpdateError');
+      if (isCurrent()) setFormError('passwordUpdateError');
     } finally {
       submissionInFlight.current = false;
-      setSubmitting(false);
+      if (activeSignInPage.current) setSubmitting(false);
     }
   }
 
