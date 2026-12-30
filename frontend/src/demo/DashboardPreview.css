@@ -1,3 +1,9 @@
+/* Keep the page stationary while the portalled preview owns scrolling. */
+html:has(.dashboard-preview__backdrop) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
 .dashboard-preview__backdrop {
   position: fixed;
   inset: 0;
@@ -13,6 +19,7 @@
   width: min(56rem, 100%);
   max-height: 90vh;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   padding: var(--space-3);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-md);
