@@ -384,3 +384,52 @@ for (const { language, startLabel, linkLabel, width } of [
     await expect(page.getByRole('progressbar')).toHaveAttribute('value', '1');
   });
 }
+
+for (const width of [390, 1280]) {
+  for (const language of ['en', 'af']) {
+    test(`dashboard preview isolates background scrolling (${language}, ${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.addInitScript((locale) => {
+        sessionStorage.setItem('agrijuune:language', locale);
+      }, language);
+      await page.goto('/#platform-demo');
+      const start = page.locator('.guided-demo__intro button');
+      await start.click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+      const root = page.locator('html');
+      const backgroundScroll = await page.evaluate(() => window.scrollY);
+      await page.mouse.move(2, 2);
+      await page.mouse.wheel(0, 700);
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          }),
+      );
+      expect(await page.evaluate(() => window.scrollY)).toBe(backgroundScroll);
+      await expect(root).toHaveCSS('overflow-y', 'hidden');
+      await expect(dialog).toHaveCSS('overscroll-behavior-y', 'contain');
+
+      if (width === 390) {
+        await dialog.hover();
+        await page.mouse.wheel(0, 400);
+        await expect
+          .poll(() => dialog.evaluate((element) => element.scrollTop))
+          .toBeGreaterThan(0);
+        expect(await page.evaluate(() => window.scrollY)).toBe(
+          backgroundScroll,
+        );
+      }
+
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(root).not.toHaveCSS('overflow-y', 'hidden');
+      await expect(
+        page.locator('.guided-demo__controls button').last(),
+      ).toBeFocused();
+    });
+  }
+}
