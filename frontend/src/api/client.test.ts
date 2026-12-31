@@ -3,6 +3,7 @@ import { ApiClientError, apiClient } from './client';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const receipt = {
@@ -122,6 +123,76 @@ describe('apiClient', () => {
       code: 'INVALID_ENQUIRY',
       message: 'API request failed',
     });
+  });
+
+  it('unlocks an enquiry whose response never arrives after thirty seconds', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementation((_url, options) => {
+        return new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener('abort', () =>
+            reject(new DOMException('Aborted', 'AbortError')),
+          );
+        });
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const request = apiClient.submitEnquiry(
+      {},
+      { 'Idempotency-Key': 'same-key' },
+    );
+    const assertion = expect(request).rejects.toMatchObject({
+      status: 0,
+      code: 'UNCONFIRMED_ENQUIRY',
+    });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    await assertion;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('also times out after response headers if the receipt body stalls', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async (_url, options) => {
+        const response = new Response('{}', { status: 201 });
+        vi.spyOn(response, 'json').mockImplementation(
+          () =>
+            new Promise((_resolve, reject) => {
+              options?.signal?.addEventListener('abort', () =>
+                reject(new DOMException('Aborted', 'AbortError')),
+              );
+            }),
+        );
+        return response;
+      });
+    vi.stubGlobal('fetch', fetchMock);
+    const assertion = expect(apiClient.submitEnquiry({})).rejects.toMatchObject(
+      {
+        status: 201,
+        code: 'UNCONFIRMED_ENQUIRY',
+      },
+    );
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    await assertion;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('clears the timeout after a valid receipt without aborting the request', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(JSON.stringify(receipt), { status: 201 }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    await apiClient.submitEnquiry({});
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('converts network failures into a safe client error', async () => {
