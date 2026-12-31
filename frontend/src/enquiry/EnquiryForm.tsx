@@ -19,7 +19,7 @@ type SubmissionStatus =
 
 export function EnquiryForm({ copy }: EnquiryFormProps) {
   const [status, setStatus] = useState<SubmissionStatus>('idle');
-  const [servicesError, setServicesError] = useState('');
+  const [hasServicesError, setHasServicesError] = useState(false);
   const submittingRef = useRef(false);
   const idempotencyKeyRef = useRef<string | null>(null);
   const servicesFieldsetRef = useRef<HTMLFieldSetElement>(null);
@@ -46,12 +46,12 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
       .map((service) => String(service));
 
     if (servicesOfInterest.length === 0) {
-      setServicesError(copy.servicesRequiredMessage);
+      setHasServicesError(true);
       servicesFieldsetRef.current?.focus();
       return;
     }
 
-    setServicesError('');
+    setHasServicesError(false);
     const payload: Record<string, unknown> = {
       contactName: String(formData.get('contactName') ?? ''),
       email: String(formData.get('email') ?? ''),
@@ -226,7 +226,9 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
       <fieldset
         ref={servicesFieldsetRef}
         className="enquiry-form__services"
-        aria-describedby={servicesError ? 'enquiry-services-error' : undefined}
+        aria-describedby={
+          hasServicesError ? 'enquiry-services-error' : undefined
+        }
         tabIndex={-1}
       >
         <legend>{copy.servicesLabel}</legend>
@@ -238,7 +240,7 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
             disabled={status === 'submitting'}
             onChange={() => {
               markChanged();
-              setServicesError('');
+              setHasServicesError(false);
             }}
           />
           {copy.technologyOptionLabel}
@@ -251,19 +253,19 @@ export function EnquiryForm({ copy }: EnquiryFormProps) {
             disabled={status === 'submitting'}
             onChange={() => {
               markChanged();
-              setServicesError('');
+              setHasServicesError(false);
             }}
           />
           {copy.detailingOptionLabel}
         </label>
       </fieldset>
-      {servicesError ? (
+      {hasServicesError ? (
         <p
           id="enquiry-services-error"
           className="enquiry-form__field-error"
           role="alert"
         >
-          {servicesError}
+          {copy.servicesRequiredMessage}
         </p>
       ) : null}
 

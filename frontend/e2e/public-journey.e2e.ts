@@ -467,6 +467,61 @@ for (const language of ['en', 'af'] as const) {
   }
 }
 
+for (const width of [390, 1280]) {
+  for (const surface of ['home', 'services'] as const) {
+    test(`translates the missing-service error without discarding the draft (${width}px, ${surface})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      let requests = 0;
+      await page.route('**/api/v1/enquiries', (route) => {
+        requests++;
+        return route.abort();
+      });
+      await page.goto(
+        surface === 'home' ? '/#interest' : '/services#services-enquiry',
+      );
+      const en =
+        surface === 'home'
+          ? translations.en.home.interest.form
+          : translations.en.services.enquiry.form;
+      const af =
+        surface === 'home'
+          ? translations.af.home.interest.form
+          : translations.af.services.enquiry.form;
+      await fillRequiredFields(page, false);
+      await page.getByRole('button', { name: en.submitLabel }).click();
+      const error = page.locator('#enquiry-services-error');
+      await expect(error).toHaveText(en.servicesRequiredMessage);
+      const language = page.getByRole('combobox', {
+        name: translations.en.shared.languageSwitcherLabel,
+      });
+      if (width < 960)
+        await page.getByRole('button', { name: 'Menu', exact: true }).click();
+      await language.selectOption('af');
+      await expect(error).toHaveText(af.servicesRequiredMessage);
+      await expect(page.getByLabel(af.contactNameLabel)).toHaveValue(
+        'Test Visitor',
+      );
+      await page
+        .getByRole('combobox', {
+          name: translations.af.shared.languageSwitcherLabel,
+        })
+        .selectOption('en');
+      await expect(error).toHaveText(en.servicesRequiredMessage);
+      if (width < 960)
+        await page
+          .getByRole('button', { name: 'Close menu', exact: true })
+          .click();
+      await page
+        .getByRole('checkbox', { name: en.technologyOptionLabel })
+        .check();
+      await expect(error).toHaveCount(0);
+      expect(requests).toBe(0);
+    });
+  }
+}
+
 test('mobile navigation and the language switch remain usable', async ({
   page,
 }) => {

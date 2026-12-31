@@ -250,6 +250,45 @@ describe('EnquiryForm', () => {
     );
   });
 
+  it.each([
+    ['en', 'af', 'home'],
+    ['af', 'en', 'home'],
+    ['en', 'af', 'services'],
+    ['af', 'en', 'services'],
+  ] as const)(
+    'localizes a visible service error from %s to %s (%s)',
+    (from, to, surface) => {
+      const copyFor = (language: 'en' | 'af') =>
+        surface === 'home'
+          ? translations[language].home.interest.form
+          : translations[language].services.enquiry.form;
+      const firstCopy = copyFor(from);
+      const nextCopy = copyFor(to);
+      const fetchMock = vi.fn<typeof fetch>();
+      vi.stubGlobal('fetch', fetchMock);
+      const { rerender } = render(<EnquiryForm copy={firstCopy} />);
+      const name = screen.getByLabelText(firstCopy.contactNameLabel);
+      fireEvent.change(name, { target: { value: 'Example Contact' } });
+      fireEvent.submit(name.closest('form')!);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        firstCopy.servicesRequiredMessage,
+      );
+      expect(document.activeElement).toBe(
+        screen.getByRole('group', { name: firstCopy.servicesLabel }),
+      );
+      rerender(<EnquiryForm copy={nextCopy} />);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        nextCopy.servicesRequiredMessage,
+      );
+      expect(screen.getByLabelText(nextCopy.contactNameLabel)).toHaveValue(
+        'Example Contact',
+      );
+      fireEvent.click(screen.getByLabelText(nextCopy.technologyOptionLabel));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
   it('requires at least one approved service before making a request', () => {
     const fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', fetchMock);
