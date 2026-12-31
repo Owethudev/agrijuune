@@ -18,6 +18,7 @@ export function GuidedDemo({ copy, language }: GuidedDemoProps) {
   const [currentStep, setCurrentStep] = useState<number | null>(null);
   const [isDashboardOpen, setIsDashboardOpen] = useState(false);
   const previewButtonRef = useRef<HTMLButtonElement>(null);
+  const shouldRestoreDashboardFocus = useRef(false);
   const completionHeadingRef = useRef<HTMLHeadingElement>(null);
   const startButtonRef = useRef<HTMLButtonElement>(null);
   const shouldFocusStart = useRef(false);
@@ -43,6 +44,13 @@ export function GuidedDemo({ copy, language }: GuidedDemoProps) {
     }
   }, [currentStep, isComplete]);
 
+  useLayoutEffect(() => {
+    if (!isDashboardOpen && shouldRestoreDashboardFocus.current) {
+      shouldRestoreDashboardFocus.current = false;
+      previewButtonRef.current?.focus();
+    }
+  }, [isDashboardOpen]);
+
   if (activeStepIndex !== null && !activeCapability) {
     throw new Error(`Missing demo capability for step ${activeStepIndex}.`);
   }
@@ -53,8 +61,8 @@ export function GuidedDemo({ copy, language }: GuidedDemoProps) {
   }
 
   function closeDashboard() {
+    shouldRestoreDashboardFocus.current = true;
     setIsDashboardOpen(false);
-    previewButtonRef.current?.focus();
   }
 
   function showNextStep() {

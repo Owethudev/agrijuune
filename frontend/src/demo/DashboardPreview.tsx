@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { HomePageCopy, Language } from '../content/translations';
@@ -60,8 +60,16 @@ export function DashboardPreview({
 
   // Initial focus belongs to opening the dialog, not to later renders.
   // The close callback can change when the surrounding app updates.
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // The dialog is portaled outside the application root. Keep background
+    // controls out of focus and the accessibility tree while it is open.
+    const root = document.getElementById('root');
+    const wasInert = root?.inert ?? false;
+    if (root) root.inert = true;
     closeButtonRef.current?.focus();
+    return () => {
+      if (root) root.inert = wasInert;
+    };
   }, []);
 
   useEffect(() => {

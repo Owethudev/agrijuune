@@ -433,3 +433,38 @@ for (const width of [390, 1280]) {
     });
   }
 }
+
+for (const width of [390, 1280]) {
+  for (const language of ['en', 'af']) {
+    test(`dashboard preview excludes background controls (${language}, ${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.addInitScript((locale) => {
+        sessionStorage.setItem('agrijuune:language', locale);
+      }, language);
+      await page.goto('/#platform-demo');
+      await page.locator('.guided-demo__intro button').click();
+      const dialog = page.getByRole('dialog');
+      const close = dialog.locator('.dashboard-preview__close');
+      const preview = page.locator('.guided-demo__controls button').last();
+      await expect(close).toBeFocused();
+
+      // A modal must exclude the background from both focus and accessibility.
+      await preview.evaluate((element) => (element as HTMLElement).focus());
+      await expect(close).toBeFocused();
+      await expect(page.locator('#root')).toHaveAttribute('inert', '');
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(page.locator('#root')).not.toHaveAttribute('inert');
+      await expect(preview).toBeFocused();
+
+      await preview.press('Enter');
+      await expect(close).toBeFocused();
+      await dialog.locator('a[href="#interest"]').press('Enter');
+      await expect(dialog).toBeHidden();
+      await expect(page.locator('#root')).not.toHaveAttribute('inert');
+      await expect(page.locator('#interest')).toBeFocused();
+    });
+  }
+}
