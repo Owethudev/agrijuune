@@ -393,6 +393,80 @@ for (const language of ['en', 'af'] as const) {
   }
 }
 
+for (const language of ['en', 'af'] as const) {
+  for (const width of [390, 1280]) {
+    test(`recovers an unconfirmed enquiry after a stalled response (${language}, ${width}px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.addInitScript(
+        (locale) => sessionStorage.setItem('agrijuune:language', locale),
+        language,
+      );
+      await page.clock.install();
+      let releaseFirst!: () => void;
+      const first = new Promise<void>((resolve) => {
+        releaseFirst = resolve;
+      });
+      const requests: { key: string; body: string | null }[] = [];
+      await page.route('**/api/v1/enquiries', async (route) => {
+        requests.push({
+          key: route.request().headers()['idempotency-key'] ?? '',
+          body: route.request().postData(),
+        });
+        if (requests.length === 1) {
+          await first;
+          // The timed-out request may already have been cancelled by Chromium.
+          await route.abort().catch(() => undefined);
+          return;
+        }
+        await route.fulfill({ status: 200, json: successResponse });
+      });
+      try {
+        const copy = translations[language].home.interest.form;
+        await page.goto('/#interest');
+        const name = page.getByLabel(copy.contactNameLabel);
+        const email = page.getByLabel(copy.emailLabel);
+        const service = page.getByRole('checkbox', {
+          name: copy.technologyOptionLabel,
+        });
+        const consent = page.getByRole('checkbox', {
+          name: copy.privacyAcknowledgement,
+        });
+        await name.fill('Synthetic Visitor');
+        await email.fill('visitor@example.test');
+        await page.getByLabel(copy.cellNumberLabel).fill('+27000000000');
+        await service.check();
+        await consent.check();
+        const submit = page.getByRole('button', { name: copy.submitLabel });
+        await submit.click();
+        await expect.poll(() => requests.length).toBe(1);
+        await expect(name).not.toBeEditable();
+        await page.clock.fastForward(30_000);
+        await expect(page.getByRole('alert')).toHaveText(
+          copy.unconfirmedMessage,
+        );
+        await expect(name).toBeEditable();
+        await expect(name).toHaveValue('Synthetic Visitor');
+        await expect(email).toHaveValue('visitor@example.test');
+        await expect(service).toBeChecked();
+        await expect(consent).toBeChecked();
+        await expect(submit).toBeFocused();
+        expect(requests).toHaveLength(1);
+        releaseFirst();
+        await submit.click();
+        await expect(page.getByRole('status')).toHaveText(copy.successMessage);
+        await expect(name).toHaveValue('');
+        expect(requests).toHaveLength(2);
+        expect(requests[0].key).not.toBe('');
+        expect(requests[1]).toEqual(requests[0]);
+      } finally {
+        releaseFirst();
+      }
+    });
+  }
+}
+
 test('mobile navigation and the language switch remain usable', async ({
   page,
 }) => {
