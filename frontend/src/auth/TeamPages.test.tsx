@@ -1815,7 +1815,7 @@ describe('team access pages', () => {
     render(<PortalFixture service={service} />);
 
     const removeButton = await screen.findByRole('button', {
-      name: 'Remove access',
+      name: 'Remove access: member@example.test',
     });
     const input = screen.getByLabelText('Team member email');
     const add = screen.getByRole('button', { name: 'Add team member' });
@@ -1860,8 +1860,11 @@ describe('team access pages', () => {
     const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(true);
     try {
       render(<PortalFixture service={service} />);
-      const [first, second] = await screen.findAllByRole('button', {
-        name: 'Remove access',
+      const first = await screen.findByRole('button', {
+        name: 'Remove access: first@example.test',
+      });
+      const second = screen.getByRole('button', {
+        name: 'Remove access: second@example.test',
       });
       const input = screen.getByLabelText('Team member email');
       const add = screen.getByRole('button', { name: 'Add team member' });
@@ -1903,7 +1906,7 @@ describe('team access pages', () => {
     try {
       render(<PortalFixture service={service} />);
       const remove = await screen.findByRole('button', {
-        name: 'Remove access',
+        name: 'Remove access: member@example.test',
       });
       remove.focus();
       fireEvent.click(remove);
@@ -1919,6 +1922,59 @@ describe('team access pages', () => {
       confirmation.mockRestore();
     }
   });
+
+  it.each(['en', 'af'] as const)(
+    'identifies the exact removal target in %s and honours cancellation',
+    async (language) => {
+      const { service } = createService('admin', {
+        email: 'admin@example.test',
+      });
+      const firstEmail = 'first@example.test';
+      const secondEmail = 'second@example.test';
+      const members = [firstEmail, secondEmail].map((email) => ({
+        email,
+        role: 'team' as const,
+        created_at: '2026-01-01',
+      }));
+      vi.mocked(service.listMembers).mockResolvedValueOnce({
+        ok: true,
+        value: members,
+      });
+      vi.mocked(service.listMembers).mockResolvedValueOnce({
+        ok: true,
+        value: [members[0]!],
+      });
+      const remove = vi.spyOn(service, 'removeTeamMember');
+      const confirm = vi
+        .spyOn(window, 'confirm')
+        .mockReturnValueOnce(false)
+        .mockReturnValueOnce(true);
+      const copy = translations[language].team;
+      try {
+        render(<PortalFixture service={service} language={language} />);
+        const first = await screen.findByRole('button', {
+          name: `${copy.removeMemberButton}: ${firstEmail}`,
+        });
+        const second = screen.getByRole('button', {
+          name: `${copy.removeMemberButton}: ${secondEmail}`,
+        });
+        second.focus();
+        fireEvent.click(second);
+        expect(confirm).toHaveBeenLastCalledWith(
+          expect.stringContaining(secondEmail),
+        );
+        expect(confirm.mock.calls[0]?.[0]).not.toContain(firstEmail);
+        expect(remove).not.toHaveBeenCalled();
+        expect(second).toHaveFocus();
+        fireEvent.click(second);
+        await waitFor(() => expect(second).not.toBeInTheDocument());
+        expect(remove).toHaveBeenCalledExactlyOnceWith(secondEmail);
+        expect(first).toBeInTheDocument();
+      } finally {
+        confirm.mockRestore();
+      }
+    },
+  );
 
   it('does not move focus or change team access when cancelling a removal', async () => {
     const { service } = createService('admin', { email: 'admin@example.test' });
@@ -1937,7 +1993,7 @@ describe('team access pages', () => {
     try {
       render(<PortalFixture service={service} language="af" />);
       const remove = await screen.findByRole('button', {
-        name: 'Verwyder toegang',
+        name: 'Verwyder toegang: member@example.test',
       });
       remove.focus();
       fireEvent.click(remove);
@@ -2064,7 +2120,7 @@ describe('team access pages', () => {
       const input = await screen.findByLabelText('Team member email');
       const add = screen.getByRole('button', { name: 'Add team member' });
       const removeButton = await screen.findByRole('button', {
-        name: 'Remove access',
+        name: 'Remove access: existing@example.test',
       });
       const form = input.closest('form')!;
       fireEvent.change(input, { target: { value: 'new@example.test' } });
@@ -2119,7 +2175,7 @@ describe('team access pages', () => {
       render(<PortalFixture service={service} language="af" />);
       const copy = translations.af.team;
       const removeButton = await screen.findByRole('button', {
-        name: copy.removeMemberButton,
+        name: `${copy.removeMemberButton}: existing@example.test`,
       });
       const add = screen.getByRole('button', { name: copy.addMemberButton });
       const input = screen.getByLabelText(copy.memberEmailLabel);
@@ -2211,7 +2267,7 @@ describe('team access pages', () => {
       try {
         render(<PortalFixture service={service} />);
         const removeButton = await screen.findByRole('button', {
-          name: translations.en.team.removeMemberButton,
+          name: `${translations.en.team.removeMemberButton}: member@example.test`,
         });
         const addButton = screen.getByRole('button', {
           name: translations.en.team.addMemberButton,
@@ -2450,7 +2506,9 @@ describe('team access pages', () => {
       value: [member, { ...member, email: 'new@example.test' }],
     });
     render(<PortalFixture service={service} />);
-    const remove = await screen.findByRole('button', { name: 'Remove access' });
+    const remove = await screen.findByRole('button', {
+      name: 'Remove access: existing@example.test',
+    });
     const add = screen.getByRole('button', { name: 'Add team member' });
     const input = screen.getByLabelText('Team member email');
     fireEvent.change(input, { target: { value: 'new@example.test' } });
@@ -2532,7 +2590,9 @@ describe('team access pages', () => {
     list.mockResolvedValueOnce({ ok: true, value: [newMember, newMember] });
     list.mockResolvedValueOnce({ ok: true, value: [oldMember, newMember] });
     render(<PortalFixture service={service} />);
-    const remove = await screen.findByRole('button', { name: 'Remove access' });
+    const remove = await screen.findByRole('button', {
+      name: 'Remove access: existing@example.test',
+    });
     const add = screen.getByRole('button', { name: 'Add team member' });
     fireEvent.change(screen.getByLabelText('Team member email'), {
       target: { value: newMember.email },

@@ -712,7 +712,7 @@ function TeamMembers({
       changesLocked ||
       operationInFlight.current ||
       !service ||
-      !window.confirm(copy.removeMemberConfirmation)
+      !window.confirm(copy.removeMemberConfirmation(memberEmail))
     ) {
       return;
     }
@@ -813,6 +813,7 @@ function TeamMembers({
                   className="button button--secondary"
                   type="button"
                   disabled={changesLocked}
+                  aria-label={`${copy.removeMemberButton}: ${member.email}`}
                   onClick={() => void handleRemoveMember(member.email)}
                 >
                   {copy.removeMemberButton}
