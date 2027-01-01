@@ -1756,6 +1756,78 @@ describe('team access pages', () => {
     );
   });
 
+  it.each(['en', 'af'] as const)(
+    'keeps keyboard focus on the email when adding a team member in %s',
+    async (language) => {
+      const { service, addTeamMember } = createService('admin', {
+        email: 'admin@example.test',
+      });
+      const copy = translations[language].team;
+      let finish!: (
+        result: Awaited<ReturnType<TeamAuthService['addTeamMember']>>,
+      ) => void;
+      addTeamMember.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      render(<PortalFixture service={service} language={language} />);
+      const input = await screen.findByLabelText(copy.memberEmailLabel);
+      const add = screen.getByRole('button', { name: copy.addMemberButton });
+      await waitFor(() => expect(add).toBeEnabled());
+      fireEvent.change(input, { target: { value: 'candidate@example.test' } });
+      add.focus();
+      fireEvent.click(add);
+      expect(add).toBeDisabled();
+      expect(input).toHaveFocus();
+      expect(input).toHaveAttribute('readonly');
+      await act(async () => finish({ ok: false }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        copy.addMemberError,
+      );
+      expect(input).toHaveValue('candidate@example.test');
+      expect(input).toHaveFocus();
+      expect(add).toBeEnabled();
+      fireEvent.submit(input.closest('form')!);
+      await waitFor(() => expect(input).toHaveValue(''));
+      expect(input).toHaveFocus();
+      expect(addTeamMember).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('does not steal focus when a visitor moves elsewhere during team addition', async () => {
+    const { service, addTeamMember } = createService('admin', {
+      email: 'admin@example.test',
+    });
+    let finish!: () => void;
+    addTeamMember.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ ok: true, value: null });
+        }),
+    );
+    render(<PortalFixture service={service} />);
+    const email = await screen.findByLabelText(
+      translations.en.team.memberEmailLabel,
+    );
+    const add = screen.getByRole('button', {
+      name: translations.en.team.addMemberButton,
+    });
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.change(email, { target: { value: 'new@example.test' } });
+    add.focus();
+    fireEvent.click(add);
+    expect(email).toHaveFocus();
+    const signOut = screen.getByRole('button', {
+      name: translations.en.team.signOutButton,
+    });
+    signOut.focus();
+    await act(async () => finish());
+    await waitFor(() => expect(add).toBeEnabled());
+    expect(signOut).toHaveFocus();
+  });
+
   it('waits for the initial team list before accepting membership changes', async () => {
     const { service, addTeamMember } = createService('admin', {
       email: 'admin@example.test',

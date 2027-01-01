@@ -18,7 +18,15 @@ const service: TeamAuthService = {
   updatePassword: async () => ({ ok: false }),
   getRole: async () => ({ ok: true, value: 'admin' }),
   listMembers: async () => ({ ok: true, value: [...members] }),
-  addTeamMember: async () => ({ ok: false }),
+  addTeamMember: async (email) => {
+    // Hold the synthetic request briefly so Chromium renders the pending state.
+    await new Promise((resolve) => window.setTimeout(resolve, 400));
+    if (members.some((member) => member.email === email)) {
+      return { ok: false, code: '23505' };
+    }
+    members = [...members, { email, role: 'team', created_at: '2026-01-01' }];
+    return { ok: true, value: null };
+  },
   removeTeamMember: async (email) => {
     members = members.filter((member) => member.email !== email);
     return { ok: true, value: null };

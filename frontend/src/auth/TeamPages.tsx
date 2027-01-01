@@ -584,6 +584,23 @@ function TeamMembers({
   const listUnavailable = error === 'loadMembersError';
   const changesLocked = busy || listUnavailable;
   const membersHeading = useRef<HTMLHeadingElement>(null);
+  const memberEmailRef = useRef<HTMLInputElement>(null);
+  const addMemberButtonRef = useRef<HTMLButtonElement>(null);
+  const focusEmailOnAdd = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!submitting || !focusEmailOnAdd.current) return;
+    focusEmailOnAdd.current = false;
+    // The browser may blur a newly disabled submit button. Keep focus in the
+    // form after the email input becomes read-only, without stealing focus
+    // from a user who already moved elsewhere.
+    if (
+      document.activeElement === addMemberButtonRef.current ||
+      document.activeElement === document.body
+    ) {
+      memberEmailRef.current?.focus({ preventScroll: true });
+    }
+  }, [submitting]);
   // A completed request may outlive this admin view (for example after sign-out).
   // Never start another member request from a view that is no longer mounted.
   const mounted = useRef(false);
@@ -681,6 +698,8 @@ function TeamMembers({
     }
 
     operationInFlight.current = true;
+    focusEmailOnAdd.current =
+      document.activeElement === addMemberButtonRef.current;
     setSubmitting(true);
     setError(null);
     setNotice(null);
@@ -702,6 +721,7 @@ function TeamMembers({
     } catch {
       if (mounted.current) setError('addMemberError');
     } finally {
+      focusEmailOnAdd.current = false;
       operationInFlight.current = false;
       if (mounted.current) setSubmitting(false);
     }
@@ -759,6 +779,7 @@ function TeamMembers({
         <label htmlFor="new-team-member">{copy.memberEmailLabel}</label>
         <input
           id="new-team-member"
+          ref={memberEmailRef}
           autoComplete="email"
           type="email"
           required
@@ -769,6 +790,7 @@ function TeamMembers({
         <button
           className="button button--primary"
           type="submit"
+          ref={addMemberButtonRef}
           disabled={changesLocked}
         >
           {copy.addMemberButton}
