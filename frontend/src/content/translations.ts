@@ -44,7 +44,7 @@ export type TeamCopy = {
   portalDescription: string;
   portalTitle: string;
   removeMemberButton: string;
-  removeMemberConfirmation: string;
+  removeMemberConfirmation: (email: string) => string;
   removeMemberError: string;
   signInButton: string;
   signInDescription: string;
@@ -438,8 +438,8 @@ export const translations: Record<Language, LanguageContent> = {
         'This private workspace is separate from the public Agrijuune website.',
       portalTitle: 'Team workspace',
       removeMemberButton: 'Remove access',
-      removeMemberConfirmation:
-        'Remove this team member’s role? Existing sessions may remain active until refreshed. Disable their Supabase Auth user for immediate revocation.',
+      removeMemberConfirmation: (email) =>
+        `Remove the team role for ${email}? Existing sessions may remain active until refreshed. Disable their Supabase Auth user for immediate revocation.`,
       removeMemberError: 'Team access could not be removed. Try again.',
       signInButton: 'Sign in',
       signInDescription:
@@ -999,8 +999,8 @@ export const translations: Record<Language, LanguageContent> = {
         'Hierdie privaat werkruimte is apart van die openbare Agrijuune-webwerf.',
       portalTitle: 'Spanwerkruimte',
       removeMemberButton: 'Verwyder toegang',
-      removeMemberConfirmation:
-        'Verwyder hierdie spanlid se rol? Bestaande sessies kan aktief bly totdat dit verfris. Deaktiveer die Supabase Auth-gebruiker vir onmiddellike intrekking.',
+      removeMemberConfirmation: (email) =>
+        `Verwyder die spanrol vir ${email}? Bestaande sessies kan aktief bly totdat dit verfris. Deaktiveer die Supabase Auth-gebruiker vir onmiddellike intrekking.`,
       removeMemberError: 'Spantoegang kon nie verwyder word nie. Probeer weer.',
       signInButton: 'Meld aan',
       signInDescription:
